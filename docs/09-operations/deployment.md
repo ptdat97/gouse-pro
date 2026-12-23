@@ -1,5 +1,9 @@
 # Triển khai
 
+> Tài liệu này mô tả NGUYÊN TẮC và thiết kế đích. Các bước cụ thể để đưa hệ
+> thống lên, cùng danh sách những thứ chưa có, nằm ở
+> [production-runbook.md](production-runbook.md).
+
 ## 1. Nguyên tắc
 
 > Hạ tầng phải **đơn giản nhất có thể** cho quy mô hiện tại. Thêm độ phức tạp khi **đo được** nhu cầu, không phải khi phỏng đoán.
@@ -86,8 +90,8 @@ Outbox publisher: PHẢI đảm bảo không xử lý trùng
     → dùng khóa ở tầng database (SELECT ... FOR UPDATE SKIP LOCKED)
     → hoặc chỉ chạy MỘT bản
 
-Job định kỳ: dùng khóa để tránh chạy trùng
-    → nhiều bản worker nhưng chỉ một bản thực thi mỗi job
+Job định kỳ: CHƯA có khóa chống chạy trùng (23/12/2026)
+    → chỉ chạy MỘT bản worker
 ```
 
 ---
@@ -242,7 +246,7 @@ GET /health/live    — tiến trình còn sống không
 
 GET /health/ready   — sẵn sàng nhận request chưa
                       → kiểm tra kết nối database
-                      → kiểm tra migration đã chạy
+                      → KHÔNG kiểm tra migration: tự kiểm bằng `migrate version`
 ```
 
 **Phân biệt quan trọng:** nếu `live` cũng kiểm tra database, một sự cố database ngắn sẽ khiến toàn bộ tiến trình bị khởi động lại — làm sự cố tệ hơn.
@@ -264,6 +268,7 @@ Xem [../03-architecture/evolution-to-services.md](../03-architecture/evolution-t
 
 ## 11. Tài liệu liên quan
 
+- [production-runbook.md](production-runbook.md) — các bước triển khai production
 - [observability.md](observability.md) — giám sát sau triển khai
 - [backup.md](backup.md), [disaster-recovery.md](disaster-recovery.md)
 - [../05-data/database.md](../05-data/database.md)
