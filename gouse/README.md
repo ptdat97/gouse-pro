@@ -9,7 +9,10 @@ Nền tảng thương mại thời trang: own brand + marketplace + creator comm
 ## Bắt đầu nhanh
 
 ```bash
+cp .env.example .env  # cấu hình phát triển
+make migrate-up
 make run              # chạy API ở cổng 8080
+make worker           # cửa sổ khác — thiếu nó thì đơn không được xử lý
 curl localhost:8080/health/live
 curl localhost:8080/version
 ```

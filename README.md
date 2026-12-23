@@ -29,8 +29,14 @@ Lịch sử của cả hai repo được giữ nguyên: `git log gouse-web/...` 
 ## Bắt đầu
 
 ```bash
-cd gouse     && make run     # API ở cổng 8080
-cd gouse-web && npm run dev  # 3000 admin · 3001 storefront · 3002 seller
+cd gouse     && cp .env.example .env && make migrate-up
+make run                     # API ở cổng 8080
+make worker                  # cửa sổ khác, BẮT BUỘC cùng API
+
+cd gouse-web
+npm run dev:admin            # 3000
+npm run dev:storefront       # 3001
+npm run dev:seller           # 3002
 ```
 
 Chi tiết ở [gouse/README.md](gouse/README.md) và

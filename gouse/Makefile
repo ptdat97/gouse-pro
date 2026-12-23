@@ -15,9 +15,17 @@ help: ## Hiển thị danh sách lệnh
 
 # ---------------------------------------------------------------- Phát triển
 
+# Nạp .env nếu có. Biến đặt sẵn trên dòng lệnh THẮNG file: nạp file xong thì
+# đặt lại môi trường ban đầu lên trên.
+LOAD_ENV = if [ -f .env ]; then before="$$(export -p)"; set -a; . ./.env; set +a; eval "$$before"; fi
+
 .PHONY: run
-run: ## Chạy API server
-	go run -ldflags "$(LDFLAGS)" ./cmd/api
+run: ## Chạy API server (đọc .env)
+	@$(LOAD_ENV); go run -ldflags "$(LDFLAGS)" ./cmd/api
+
+.PHONY: worker
+worker: ## Chạy worker — BẮT BUỘC cùng API, thiếu nó thì đơn không được xử lý
+	@$(LOAD_ENV); go run -ldflags "$(LDFLAGS)" ./cmd/worker
 
 .PHONY: build
 build: ## Build binary vào bin/
@@ -177,7 +185,10 @@ check: fmt-check vet arch hopdong nhiphan test ## Chạy toàn bộ kiểm tra n
 
 # DSN mặc định trỏ tới database phát triển cục bộ.
 # Ghi đè bằng: make migrate-up DATABASE_URL=postgres://...
-DATABASE_URL ?= postgres://postgres@127.0.0.1:5432/gouse?sslmode=disable
+#
+# Đọc cùng .env với `make run`: hai nơi hai địa chỉ thì migration chạy vào một
+# database còn API đọc database khác.
+DATABASE_URL ?= $(shell [ -f .env ] && . ./.env; echo "$${DATABASE_URL:-postgres://postgres@127.0.0.1:5432/gouse?sslmode=disable}")
 
 # Database KHUÔN cho test. Mỗi gói test tự sao một bản riêng từ đây.
 #
