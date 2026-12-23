@@ -320,6 +320,7 @@ schemas:
       # Checkout và thanh toán
       - CHECKOUT_EXPIRED
       - PAYMENT_FAILED
+      - COUPON_NOT_APPLICABLE
       # Đơn hàng và trả hàng
       - ORDER_NOT_CANCELLABLE
       - RETURN_WINDOW_EXPIRED

@@ -1150,7 +1150,7 @@ func (s *Service) SetShippingMethod(
 		if err := c.SetShipping(string(method), money.Money{}, now); err != nil {
 			return err
 		}
-		return s.applyMoney(ctx, c, false, now)
+		return s.applyMoney(ctx, c, now)
 	})
 }
 
@@ -1162,7 +1162,7 @@ func (s *Service) ApplyDiscount(
 		// Giảm giá đặt tay (không qua mã) thì nền tảng chịu: không có
 		// chương trình nào để tra bên chịu, và đoán sang nhà bán là lấy
 		// tiền của người ngoài công ty.
-		return c.ApplyDiscount(code, amount, domain.BearerPlatform, nil, now)
+		return c.ApplyDiscount(code, amount, domain.BearerPlatform, nil, false, now)
 	})
 }
 
@@ -1204,7 +1204,7 @@ func (s *Service) ApplyCouponCode(
 	if err != nil {
 		return nil, err
 	}
-	discount, freeShipping := res.Discount, res.FreeShipping
+	discount := res.Discount
 
 	// Bảng phân bổ phải cộng ĐÚNG số tiền giảm.
 	//
@@ -1230,17 +1230,34 @@ func (s *Service) ApplyCouponCode(
 	// thứ hai để lại một khoảng thời gian mà ba con số không khớp nhau —
 	// và nếu lần ghi thứ hai hỏng, khoảng đó là vĩnh viễn.
 	//
-	// `freeShipping` là miễn phí do MÃ cấp, khác với miễn phí do đạt
+	// `res.FreeShipping` là miễn phí do MÃ cấp, khác với miễn phí do đạt
 	// ngưỡng. Cùng kết quả, hai lý do; hóa đơn cần phân biệt được.
 	return s.mutate(ctx, id, func(c *domain.Checkout, now time.Time) error {
 		if err := c.ApplyDiscount(
 			code, discount, domain.DiscountBearer(res.Bearer),
-			res.Allocations, now); err != nil {
+			res.Allocations, res.FreeShipping, now); err != nil {
 			return err
 		}
-		return s.applyMoney(ctx, c, freeShipping, now)
+		return s.applyMoney(ctx, c, now)
 	})
 }
+
+// CouponRejectedError là mã KHÔNG dùng được cho phiên này.
+//
+// Kiểu riêng chứ không để lỗi của promotion trôi lên: đây là câu trả lời bình
+// thường cho một mã gõ sai hay hết hạn, và khách phải đọc được vì sao. Trước
+// P3-104 mọi trường hợp đều thành 500 "Đã có lỗi xảy ra".
+type CouponRejectedError struct {
+	// Message hiện thẳng cho khách.
+	Message string
+	Cause   error
+}
+
+func (e *CouponRejectedError) Error() string {
+	return "checkout: mã giảm giá bị từ chối: " + e.Cause.Error()
+}
+
+func (e *CouponRejectedError) Unwrap() error { return e.Cause }
 
 // ErrPromotionUnavailable khi chưa nối module promotion.
 var ErrPromotionUnavailable = errors.New("checkout: chưa nối module khuyến mãi")
@@ -1254,7 +1271,7 @@ func (s *Service) RemoveDiscount(ctx context.Context, id ids.ID) (*domain.Checko
 		// Gỡ mã làm tiền hàng TĂNG lại — đơn có thể vừa vượt qua ngưỡng
 		// miễn phí ship, và thuế chắc chắn đổi. Không tính lại là để lại
 		// số thuế của một đơn không còn tồn tại.
-		return s.applyMoney(ctx, c, false, now)
+		return s.applyMoney(ctx, c, now)
 	})
 }
 

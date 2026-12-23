@@ -335,8 +335,12 @@ export type MyOrders = Ok<operations["listMyOrders"]>;
 export type OrderView = Ok<operations["getOrder"]>;
 export type OrderShipments = Ok<operations["listOrderShipments"]>;
 
-export function listMyOrders(api: ApiClient, limit?: number): Promise<MyOrders> {
-  return api.get<MyOrders>("/api/v1/orders", { limit });
+/** Đơn của người đang đăng nhập, mới nhất trước. `cursor` lấy từ trang trước. */
+export function listMyOrders(
+  api: ApiClient,
+  filter: { limit?: number; cursor?: string } = {},
+): Promise<MyOrders> {
+  return api.get<MyOrders>("/api/v1/orders", filter);
 }
 
 /**
@@ -443,6 +447,11 @@ export function addWishlistItem(
     product_id: productId,
     notify_when_available: notifyWhenAvailable,
   });
+}
+
+/** Bỏ khỏi yêu thích. Idempotent: món không có trong danh sách không phải lỗi. */
+export function removeWishlistItem(api: ApiClient, productId: string): Promise<void> {
+  return api.del<void>(`/api/v1/me/wishlist/${productId}`);
 }
 
 /**

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 
+import { safeNextPath } from "@/lib/next-path";
 import { useShop } from "@/lib/shop";
 
 /**
@@ -38,7 +39,7 @@ function LoginForm() {
   const { login } = useShop();
   const router = useRouter();
   const search = useSearchParams();
-  const next = search.get("next") || "/tai-khoan";
+  const next = safeNextPath(search.get("next"), "/tai-khoan");
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");

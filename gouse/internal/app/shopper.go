@@ -215,6 +215,7 @@ func registerShoppingRoutes(mux *http.ServeMux, log *slog.Logger, m Modules) {
 		mux.Handle("POST /api/v1/me/addresses", h)
 		mux.Handle("GET /api/v1/me/wishlist", h)
 		mux.Handle("POST /api/v1/me/wishlist", h)
+		mux.Handle("DELETE /api/v1/me/wishlist/{product_id}", h)
 	}
 
 	if m.order != nil {

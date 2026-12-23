@@ -285,6 +285,32 @@ wishlist:
       '422':
         $ref: '../components/common.yaml#/responses/UnprocessableEntity'
 
+wishlist_item:
+  delete:
+    tags: [Account]
+    summary: Bỏ khỏi yêu thích
+    description: |
+      **Idempotent**: bỏ món không có trong danh sách vẫn trả 204.
+    operationId: removeWishlistItem
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - name: variant_id
+        in: query
+        description: Bỏ đúng phiên bản đã lưu; vắng mặt là món lưu ở mức sản phẩm.
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+    responses:
+      '204':
+        description: Món không còn trong danh sách
+      '401':
+        $ref: '../components/common.yaml#/responses/Unauthorized'
+
 # --------------------------------------------------------------- Schema cục bộ
 CustomerPreferences:
   type: object

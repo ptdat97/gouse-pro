@@ -86,7 +86,7 @@ func TestFreeShippingAtTheThreshold(t *testing.T) {
 // một đơn nhỏ hơn ngưỡng.
 func TestTheThresholdAppliesToGoodsAfterDiscount(t *testing.T) {
 	c := checkoutWithGoods(t, 600_000)
-	if err := c.ApplyDiscount("GIAM200", money.MustNew(200_000, money.VND), domain.BearerPlatform, nil, testNow); err != nil {
+	if err := c.ApplyDiscount("GIAM200", money.MustNew(200_000, money.VND), domain.BearerPlatform, nil, false, testNow); err != nil {
 		t.Fatalf("ApplyDiscount: %v", err)
 	}
 
@@ -108,7 +108,7 @@ func TestTheThresholdAppliesToGoodsAfterDiscount(t *testing.T) {
 // trả.
 func TestTaxAppliesToGoodsAfterDiscount(t *testing.T) {
 	c := checkoutWithGoods(t, 200_000)
-	if err := c.ApplyDiscount("GIAM50", money.MustNew(50_000, money.VND), domain.BearerPlatform, nil, testNow); err != nil {
+	if err := c.ApplyDiscount("GIAM50", money.MustNew(50_000, money.VND), domain.BearerPlatform, nil, false, testNow); err != nil {
 		t.Fatalf("ApplyDiscount: %v", err)
 	}
 	if err := c.ApplyFeesAndTax(

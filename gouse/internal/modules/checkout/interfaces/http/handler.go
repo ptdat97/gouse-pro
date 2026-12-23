@@ -131,6 +131,10 @@ type checkoutJSON struct {
 	Tax         moneyJSON `json:"tax_amount"`
 	Total       moneyJSON `json:"total"`
 
+	// CouponCode là mã ĐANG áp. Không suy được từ `discount_amount`: mã miễn
+	// phí ship có số tiền giảm bằng 0.
+	CouponCode string `json:"coupon_code,omitempty"`
+
 	// ExpiresAt là hạn giữ tồn kho. Hết hạn thì hàng được nhả về kho và
 	// khách phải mở phiên mới — giao diện cần đếm ngược cho khách biết.
 	ExpiresAt string `json:"expires_at"`
@@ -566,7 +570,11 @@ func decodeJSON(r *http.Request, dst any) error {
 }
 
 func translate(err error) error {
+	var rejected *application.CouponRejectedError
 	switch {
+	case errors.As(err, &rejected):
+		return apierror.New(apierror.CodeCouponNotApplicable, rejected.Message)
+
 	case errors.Is(err, domain.ErrNotFound):
 		return apierror.New(apierror.CodeNotFound, "Không tìm thấy phiên thanh toán")
 
@@ -634,6 +642,7 @@ func toJSON(c *domain.Checkout) checkoutJSON {
 		Discount:       toMoney(c.DiscountAmount()),
 		Tax:            toMoney(c.TaxAmount()),
 		Total:          toMoney(c.Total()),
+		CouponCode:     c.CouponCode(),
 		ExpiresAt:      c.ExpiresAt().UTC().Format(time.RFC3339),
 	}
 

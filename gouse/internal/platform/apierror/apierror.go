@@ -41,6 +41,9 @@ const (
 	CodeCheckoutExpired Code = "CHECKOUT_EXPIRED"
 	CodePaymentFailed   Code = "PAYMENT_FAILED"
 
+	// CodeCouponNotApplicable là mã giảm giá không dùng được cho đơn này.
+	CodeCouponNotApplicable Code = "COUPON_NOT_APPLICABLE"
+
 	// Đơn hàng và trả hàng
 	CodeOrderNotCancellable Code = "ORDER_NOT_CANCELLABLE"
 	CodeReturnWindowExpired Code = "RETURN_WINDOW_EXPIRED"
@@ -80,7 +83,7 @@ func httpStatus(c Code) int {
 		CodeCheckoutExpired, CodeOrderNotCancellable, CodeReturnWindowExpired:
 		return http.StatusConflict
 	case CodeInsufficientInventory, CodeOfferNotAvailable, CodePriceOutOfRange,
-		CodePaymentFailed, CodeLedgerEntryUnbalanced, CodeInvalidProductTag,
+		CodePaymentFailed, CodeCouponNotApplicable, CodeLedgerEntryUnbalanced, CodeInvalidProductTag,
 		CodeSampleNotApproved:
 		return http.StatusUnprocessableEntity
 	case CodeRateLimitExceeded:

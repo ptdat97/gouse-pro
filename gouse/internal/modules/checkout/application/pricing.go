@@ -60,11 +60,11 @@ func configValue(key string) float64 {
 // miễn phí) → thuế. Đổi một cái mà không tính lại hai cái sau là để chúng
 // lệch nhau, và lệch ở đây nghĩa là khách bị thu sai tiền.
 //
-// `freeShippingByCode` là miễn phí ship do MÃ GIẢM GIÁ cấp — khác với miễn phí do
+// `CouponFreeShipping` là miễn phí ship do MÃ GIẢM GIÁ cấp — khác với miễn phí do
 // đạt ngưỡng. Hai đường tới cùng một kết quả nhưng vì hai lý do, và hóa
 // đơn cần giải thích được lý do nào.
 func (s *Service) applyMoney(
-	ctx context.Context, c *domain.Checkout, freeShippingByCode bool, now time.Time,
+	ctx context.Context, c *domain.Checkout, now time.Time,
 ) error {
 	cs, err := s.moneyPolicy(c.Currency())
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *Service) applyMoney(
 	baseFee := money.Zero(c.Currency())
 
 	switch {
-	case freeShippingByCode:
+	case c.CouponFreeShipping():
 		// Mã miễn phí ship: phí gốc = 0, nên ngưỡng không còn ý nghĩa.
 	case c.ShippingMethod() == "":
 		// Chưa chọn cách giao thì chưa có phí. Thuế vẫn tính trên tiền

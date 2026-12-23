@@ -52,6 +52,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/me/addresses", http.HandlerFunc(h.addAddress))
 	mux.Handle("GET /api/v1/me/wishlist", http.HandlerFunc(h.getWishlist))
 	mux.Handle("POST /api/v1/me/wishlist", http.HandlerFunc(h.addWishlistItem))
+	mux.Handle("DELETE /api/v1/me/wishlist/{product_id}",
+		http.HandlerFunc(h.removeWishlistItem))
 }
 
 // ---------------------------------------------------------------- Hồ sơ
@@ -459,6 +461,25 @@ func (h *Handler) addWishlistItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.ok(w, r, http.StatusCreated, addWishlistResponse{Added: added})
+}
+
+// removeWishlistItem phục vụ DELETE /api/v1/me/wishlist/{product_id}
+//
+// IDEMPOTENT: bỏ món không có trong danh sách vẫn là 204, vì kết quả khách
+// muốn đã đạt.
+func (h *Handler) removeWishlistItem(w http.ResponseWriter, r *http.Request) {
+	id, err := h.customerID(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if _, err := h.svc.RemoveFromWishlist(r.Context(), id,
+		ids.ID(r.PathValue("product_id")),
+		ids.ID(r.URL.Query().Get("variant_id"))); err != nil {
+		h.fail(w, r, translate(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---------------------------------------------------------------- Hỗ trợ

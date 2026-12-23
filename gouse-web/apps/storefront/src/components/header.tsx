@@ -24,7 +24,7 @@ export function Header() {
         </Link>
 
         <nav className="header__nav">
-          <Link href="/orders">Tra cứu đơn</Link>
+          <Link href="/orders">{me ? "Đơn hàng" : "Tra cứu đơn"}</Link>
 
           {/* Chưa khôi phục xong phiên thì KHÔNG hiện gì: nhấp nháy
               "Đăng nhập" rồi đổi thành tên khách trông như lỗi. */}

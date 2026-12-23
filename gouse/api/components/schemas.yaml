@@ -577,6 +577,11 @@ Checkout:
       $ref: './common.yaml#/schemas/Money'
     discount_amount:
       $ref: './common.yaml#/schemas/Money'
+    coupon_code:
+      type: string
+      description: |
+        Mã giảm giá ĐANG áp; vắng mặt nghĩa là chưa có mã. Không suy từ
+        `discount_amount`: mã miễn phí ship có số tiền giảm bằng 0.
     tax_amount:
       $ref: './common.yaml#/schemas/Money'
     total:

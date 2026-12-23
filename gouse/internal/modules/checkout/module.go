@@ -469,6 +469,9 @@ func (a *promotionAdapter) ValidateCoupon(
 		Currency:   string(orderTotal.Currency()),
 	})
 	if err != nil {
+		if message := couponRejection(err); message != "" {
+			err = &application.CouponRejectedError{Message: message, Cause: err}
+		}
 		return application.PromoResult{}, err
 	}
 
@@ -488,6 +491,32 @@ func (a *promotionAdapter) ValidateCoupon(
 		Bearer:       discountBearerFrom(res.CostAllocations),
 		Allocations:  allocations,
 	}, nil
+}
+
+// couponRejection là câu nói cho khách khi mã bị từ chối, rỗng nếu lỗi KHÔNG
+// phải do mã (database hỏng, dữ liệu sai) — những lỗi ấy phải giữ là 500.
+func couponRejection(err error) string {
+	for _, r := range []struct {
+		cause   error
+		message string
+	}{
+		{promotion.ErrCouponNotFound, "Mã giảm giá không tồn tại"},
+		{promotion.ErrCouponInactive, "Mã giảm giá không còn hiệu lực"},
+		{promotion.ErrNotActive, "Mã giảm giá không còn hiệu lực"},
+		{promotion.ErrNotStarted, "Mã giảm giá chưa tới ngày áp dụng"},
+		{promotion.ErrExpired, "Mã giảm giá đã hết hạn"},
+		{promotion.ErrBelowMinimum, "Đơn hàng chưa đạt giá trị tối thiểu của mã này"},
+		{promotion.ErrUsageLimitReached, "Mã giảm giá đã hết lượt sử dụng"},
+		{promotion.ErrBudgetExhausted, "Mã giảm giá đã hết lượt sử dụng"},
+		{promotion.ErrCustomerLimitReached, "Bạn đã dùng hết lượt của mã này"},
+		{promotion.ErrWrongCustomer, "Mã giảm giá này không dành cho tài khoản của bạn"},
+		{promotion.ErrWrongSeller, "Mã này không áp dụng cho hàng trong đơn"},
+	} {
+		if errors.Is(err, r.cause) {
+			return r.message
+		}
+	}
+	return ""
 }
 
 // allocationsFrom đổi bảng phân bổ của promotion sang từ vựng của checkout.

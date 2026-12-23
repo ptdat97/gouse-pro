@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  applyCheckoutCoupon,
   completeCheckout,
   isApiError,
+  removeCheckoutCoupon,
   setCheckoutShippingAddress,
   setCheckoutShippingMethod,
   startCheckout,
@@ -411,8 +413,99 @@ export default function CheckoutPage() {
               <span>{money(checkout.total)}</span>
             </div>
           </div>
+
+          <CouponBox
+            applied={checkout.coupon_code}
+            disabled={busy || expired}
+            onApply={(code) => applyCheckoutCoupon(api, checkout.id, code)}
+            onRemove={() => removeCheckoutCoupon(api, checkout.id)}
+            onBusy={setBusy}
+            onUpdated={setCheckout}
+          />
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * Ô nhập mã giảm giá.
+ *
+ * Lỗi hiện NGAY TẠI Ô, không lên đầu trang: mã sai không chặn khách đặt hàng,
+ * và một khung đỏ trên cùng đọc như đơn có vấn đề.
+ *
+ * Mã đang áp đọc từ `coupon_code` của phiên, không suy từ tiền giảm: mã miễn
+ * phí ship có tiền giảm bằng 0.
+ */
+function CouponBox({
+  applied,
+  disabled,
+  onApply,
+  onRemove,
+  onBusy,
+  onUpdated,
+}: {
+  applied: string | undefined;
+  disabled: boolean;
+  onApply: (code: string) => Promise<Checkout>;
+  onRemove: () => Promise<Checkout>;
+  onBusy: (busy: boolean) => void;
+  onUpdated: (checkout: Checkout) => void;
+}) {
+  const [code, setCode] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+
+  // Khóa CẢ trang trong lúc chạy: đặt hàng giữa lúc mã đang áp là đặt theo một
+  // tổng tiền khách chưa nhìn thấy.
+  async function run(action: () => Promise<Checkout>) {
+    onBusy(true);
+    setError(null);
+    try {
+      onUpdated(await action());
+      setCode("");
+    } catch (e) {
+      setError(isApiError(e) ? e.message : "Không áp dụng được mã giảm giá");
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  if (applied) {
+    return (
+      <div>
+        <p>
+          Đang dùng mã <strong>{applied}</strong>
+        </p>
+        <Button variant="secondary" disabled={disabled} onClick={() => void run(onRemove)}>
+          Gỡ mã
+        </Button>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(() => onApply(code.trim()));
+      }}
+    >
+      <Field label="Mã giảm giá" htmlFor="coupon_code">
+        <Input
+          id="coupon_code"
+          value={code}
+          autoComplete="off"
+          onChange={(e) => setCode(e.target.value)}
+        />
+      </Field>
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="actions">
+        <Button type="submit" disabled={disabled || code.trim() === ""}>
+          Áp dụng mã
+        </Button>
+      </div>
+    </form>
   );
 }

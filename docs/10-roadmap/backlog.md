@@ -8737,6 +8737,32 @@ duyệt đi đủ duyệt → nhận → kiểm định.
 **Giới hạn:** dòng kiểm TRƯỚC bản này được coi là đã chuyển. Nhật ký kho cũ không
 ghi yêu cầu nào, nên không phân biệt được dòng kẹt; nếu có thì chỉnh bằng kiểm kê.
 
+### P3-104 — ĐÃ LÀM 23/12/2026 — ba việc của khách mà không trang nào gọi
+
+So hàm của `@fc/api-client` với mã các trang thì ra tám hàm không ai dùng. Ba
+trong số đó là việc khách cần: nhập mã giảm giá, xem đơn của mình, lưu yêu thích.
+
+**Đã làm:**
+
+- Trang thanh toán có ô nhập / gỡ mã. Phiên trả thêm `coupon_code`.
+- "Đơn hàng của tôi" cho khách đã đăng nhập, có phân trang; form tra cứu vẫn còn.
+- Nút lưu / bỏ yêu thích ở trang sản phẩm; thêm `DELETE /me/wishlist/{product_id}`.
+
+**Ba lỗi có sẵn, lộ ra khi nối màn hình:**
+
+- Mọi mã bị từ chối đều trả 500 "Đã có lỗi xảy ra". Nay là 422
+  `COUPON_NOT_APPLICABLE` kèm lý do.
+- Mã miễn phí ship mất tác dụng khi khách chọn cách giao SAU khi nhập mã. Phiên
+  nay nhớ quyền ấy (`coupon_free_shipping`, migration `000072`).
+- `/dang-nhap?next=https://…` đưa khách sang trang lạ sau khi đăng nhập. Nay chỉ
+  nhận đường dẫn trong cửa hàng.
+
+**Kiểm chứng:** năm phép phá máy chủ đều đỏ; bốn bài trình duyệt mới; thử mã
+giảm 10% và mã miễn phí ship trên trình duyệt với dữ liệu tạm.
+
+**Còn mở:** chưa có cách TẠO mã giảm giá ngoài mã nguồn — module `promotion` có đủ
+hàm mà không endpoint quản trị nào gọi. Chưa có nó thì ô nhập mã chưa có gì để nhập.
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này

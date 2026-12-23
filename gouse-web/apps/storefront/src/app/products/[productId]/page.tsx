@@ -1,16 +1,20 @@
 "use client";
 
 import {
+  addWishlistItem,
+  getMyWishlist,
   getProduct,
   sendEvents,
   isApiError,
   listProductOffers,
   listSellersByIds,
+  removeWishlistItem,
   type ProductDetail,
   type ProductOffers,
   type SellerRef,
 } from "@fc/api-client";
 import { Alert, Button, Input } from "@fc/ui";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -230,6 +234,7 @@ export default function ProductPage({
           <Button onClick={onAdd} disabled={!offerID || !canBuy || adding}>
             {adding ? "Đang thêm…" : "Thêm vào giỏ"}
           </Button>
+          <WishlistButton productId={productId} />
         </div>
 
         {colorOptions.length > 0 && skuOffers.length === 0 && (
@@ -244,6 +249,68 @@ export default function ProductPage({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Lưu / bỏ lưu sản phẩm.
+ *
+ * Khách chưa đăng nhập thấy đường tới trang đăng nhập rồi quay lại đây, thay vì
+ * một nút bấm vào mới báo lỗi.
+ */
+function WishlistButton({ productId }: { productId: string }) {
+  const { api, me, authLoading } = useShop();
+  // `null` là CHƯA BIẾT: đoán "chưa lưu" thì khách bấm lưu lại món đã lưu.
+  const [saved, setSaved] = React.useState<boolean | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!me) return;
+    let cancelled = false;
+    getMyWishlist(api)
+      .then((list) => {
+        if (cancelled) return;
+        setSaved((list.data ?? []).some((i) => i.product_id === productId && !i.variant_id));
+      })
+      .catch(() => {
+        if (!cancelled) setSaved(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, me, productId]);
+
+  if (authLoading) return null;
+  if (!me) {
+    return <Link href={`/dang-nhap?next=/products/${productId}`}>Đăng nhập để lưu yêu thích</Link>;
+  }
+
+  async function toggle() {
+    setBusy(true);
+    setError(null);
+    try {
+      await (saved ? removeWishlistItem(api, productId) : addWishlistItem(api, productId));
+      setSaved(!saved);
+    } catch (e) {
+      setError(isApiError(e) ? e.message : "Không lưu được sản phẩm");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant="secondary"
+        aria-pressed={saved === true}
+        disabled={busy || saved === null}
+        onClick={() => void toggle()}
+      >
+        {saved ? "Bỏ yêu thích" : "Lưu yêu thích"}
+      </Button>
+      {error && <Alert tone="danger">{error}</Alert>}
+    </>
   );
 }
 

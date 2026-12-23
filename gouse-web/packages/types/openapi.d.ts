@@ -982,6 +982,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/wishlist/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Bỏ khỏi yêu thích
+         * @description **Idempotent**: bỏ món không có trong danh sách vẫn trả 204.
+         */
+        delete: operations["removeWishlistItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sellers": {
         parameters: {
             query?: never;
@@ -2591,7 +2611,7 @@ export interface components {
          *     để không crash khi server thêm mã mới.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENT_REQUEST_IN_PROGRESS" | "RATE_LIMIT_EXCEEDED" | "INTERNAL_ERROR" | "INSUFFICIENT_INVENTORY" | "OFFER_NOT_AVAILABLE" | "PRICE_OUT_OF_RANGE" | "CHECKOUT_EXPIRED" | "PAYMENT_FAILED" | "ORDER_NOT_CANCELLABLE" | "RETURN_WINDOW_EXPIRED" | "SELLER_NOT_AUTHORIZED" | "BRAND_PROTECTED" | "SAMPLE_NOT_APPROVED" | "LEDGER_ENTRY_UNBALANCED" | "INVALID_PRODUCT_TAG";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENT_REQUEST_IN_PROGRESS" | "RATE_LIMIT_EXCEEDED" | "INTERNAL_ERROR" | "INSUFFICIENT_INVENTORY" | "OFFER_NOT_AVAILABLE" | "PRICE_OUT_OF_RANGE" | "CHECKOUT_EXPIRED" | "PAYMENT_FAILED" | "COUPON_NOT_APPLICABLE" | "ORDER_NOT_CANCELLABLE" | "RETURN_WINDOW_EXPIRED" | "SELLER_NOT_AUTHORIZED" | "BRAND_PROTECTED" | "SAMPLE_NOT_APPROVED" | "LEDGER_ENTRY_UNBALANCED" | "INVALID_PRODUCT_TAG";
         /**
          * @description Định dạng lỗi thống nhất cho mọi endpoint.
          *
@@ -3191,6 +3211,11 @@ export interface components {
             subtotal?: components["schemas"]["Money"];
             shipping_fee?: components["schemas"]["Money"];
             discount_amount?: components["schemas"]["Money"];
+            /**
+             * @description Mã giảm giá ĐANG áp; vắng mặt nghĩa là chưa có mã. Không suy từ
+             *     `discount_amount`: mã miễn phí ship có số tiền giảm bằng 0.
+             */
+            coupon_code?: string;
             tax_amount?: components["schemas"]["Money"];
             total: components["schemas"]["Money"];
         };
@@ -6594,6 +6619,30 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    removeWishlistItem: {
+        parameters: {
+            query?: {
+                /** @description Bỏ đúng phiên bản đã lưu; vắng mặt là món lưu ở mức sản phẩm. */
+                variant_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path: {
+                product_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Món không còn trong danh sách */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     lookupSellers: {

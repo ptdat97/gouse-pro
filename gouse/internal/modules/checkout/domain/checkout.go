@@ -145,6 +145,12 @@ type Checkout struct {
 	taxAmount      money.Money
 	couponCode     string
 
+	// couponFreeShipping: mã đã áp cấp miễn phí vận chuyển.
+	//
+	// Phải NHỚ chứ không dùng một lần: khách đổi cách giao sau khi nhập mã thì
+	// phí được tính lại, và mã vẫn phải còn tác dụng.
+	couponFreeShipping bool
+
 	// discountBearer là bên phải gánh khoản giảm, ĐÓNG BĂNG lúc áp mã.
 	//
 	// Xem migration 000046 về lý do đóng băng thay vì tra lại lúc đặt đơn.
@@ -272,6 +278,7 @@ type RestoreCheckoutParams struct {
 	DiscountAmount      money.Money
 	TaxAmount           money.Money
 	CouponCode          string
+	CouponFreeShipping  bool
 	DiscountBearer      DiscountBearer
 	DiscountAllocations []DiscountCostAllocation
 	Status              Status
@@ -319,6 +326,7 @@ func RestoreCheckout(p RestoreCheckoutParams) *Checkout {
 		discountAmount:      p.DiscountAmount,
 		taxAmount:           p.TaxAmount,
 		couponCode:          p.CouponCode,
+		couponFreeShipping:  p.CouponFreeShipping,
 		discountBearer:      p.DiscountBearer,
 		discountAllocations: p.DiscountAllocations,
 		status:              p.Status,
@@ -346,6 +354,7 @@ func (c *Checkout) ShippingGroup() []ShippingGroup { return c.shippingGroups }
 func (c *Checkout) DiscountAmount() money.Money    { return c.discountAmount }
 func (c *Checkout) TaxAmount() money.Money         { return c.taxAmount }
 func (c *Checkout) CouponCode() string             { return c.couponCode }
+func (c *Checkout) CouponFreeShipping() bool       { return c.couponFreeShipping }
 
 // DiscountBearer là bên phải gánh khoản giảm, đóng băng lúc áp mã.
 func (c *Checkout) DiscountBearer() DiscountBearer {
@@ -490,7 +499,7 @@ func (c *Checkout) SetShipping(method string, fee money.Money, now time.Time) er
 // ApplyDiscount áp một khoản giảm giá ở mức phiên.
 func (c *Checkout) ApplyDiscount(
 	code string, amount money.Money, bearer DiscountBearer,
-	allocations []DiscountCostAllocation, now time.Time,
+	allocations []DiscountCostAllocation, freeShipping bool, now time.Time,
 ) error {
 	if err := c.mutable(now); err != nil {
 		return err
@@ -499,6 +508,7 @@ func (c *Checkout) ApplyDiscount(
 		return errors.New("checkout: khoản giảm giá phải là số dương")
 	}
 	c.couponCode = strings.TrimSpace(code)
+	c.couponFreeShipping = freeShipping
 	c.discountAmount = amount
 	c.discountBearer = bearer.OrDefault()
 	c.discountAllocations = append([]DiscountCostAllocation(nil), allocations...)
@@ -512,6 +522,7 @@ func (c *Checkout) RemoveDiscount(now time.Time) error {
 		return err
 	}
 	c.couponCode = ""
+	c.couponFreeShipping = false
 	c.discountAmount = money.Zero(c.currency)
 	c.discountBearer = BearerPlatform
 	c.discountAllocations = nil

@@ -65,13 +65,13 @@ func (s *CheckoutStore) SaveWithEvents(
 			shipping_fee, discount_amount, tax_amount, coupon_code,
 			status, expires_at, extended_times, order_id, completion_key,
 			created_at, updated_at, discount_cost_bearer,
-			discount_allocations
+			discount_allocations, coupon_free_shipping
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,
 			$7,$8,$9,$10,$11,$12,$13,$14,
 			$15,$16,$17,$18,
 			$19,$20,$21,$22,$23,
-			$24,$25,$26,$27
+			$24,$25,$26,$27,$28
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			ship_recipient_name = EXCLUDED.ship_recipient_name,
@@ -88,6 +88,7 @@ func (s *CheckoutStore) SaveWithEvents(
 			discount_cost_bearer = EXCLUDED.discount_cost_bearer,
 			discount_allocations = EXCLUDED.discount_allocations,
 			coupon_code         = EXCLUDED.coupon_code,
+			coupon_free_shipping = EXCLUDED.coupon_free_shipping,
 			status              = EXCLUDED.status,
 			expires_at          = EXCLUDED.expires_at,
 			extended_times      = EXCLUDED.extended_times,
@@ -103,7 +104,7 @@ func (s *CheckoutStore) SaveWithEvents(
 		string(c.Status()), c.ExpiresAt(), c.ExtendedTimes(),
 		c.OrderID().String(), c.CompletionKey(),
 		c.CreatedAt(), c.UpdatedAt(), string(c.DiscountBearer()),
-		allocationJSON(c.DiscountAllocations()))
+		allocationJSON(c.DiscountAllocations()), c.CouponFreeShipping())
 	if err != nil {
 		// Giỏ này đã có phiên đang chạy. Mở phiên thứ hai sẽ giữ hàng lần
 		// thứ hai cho cùng một giỏ.
@@ -179,7 +180,8 @@ const checkoutCols = `
 	ship_district, ship_province, ship_country_code, shipping_method,
 	shipping_fee, discount_amount, tax_amount, coupon_code,
 	status, expires_at, extended_times, order_id, completion_key,
-	created_at, updated_at, discount_cost_bearer, discount_allocations`
+	created_at, updated_at, discount_cost_bearer, discount_allocations,
+	coupon_free_shipping`
 
 func (s *CheckoutStore) FindByID(ctx context.Context, id ids.ID) (*domain.Checkout, error) {
 	return s.findOne(ctx, `WHERE id = $1`, id.String())
@@ -429,6 +431,7 @@ func scanCheckout(row scanner) (*domain.Checkout, error) {
 		&shippingFee, &discount, &tax, &coupon,
 		&status, &p.ExpiresAt, &extendedTimes, &orderID, &completedKey,
 		&p.CreatedAt, &p.UpdatedAt, &bearer, &allocationRaw,
+		&p.CouponFreeShipping,
 	); err != nil {
 		return nil, err
 	}

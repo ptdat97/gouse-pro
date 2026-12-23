@@ -164,6 +164,8 @@ paths:
     $ref: './paths/account.yaml#/addresses'
   /api/v1/me/wishlist:
     $ref: './paths/account.yaml#/wishlist'
+  /api/v1/me/wishlist/{product_id}:
+    $ref: './paths/account.yaml#/wishlist_item'
 
   # ------------------------------------------------------------ Seller Center
   /api/v1/sellers:
