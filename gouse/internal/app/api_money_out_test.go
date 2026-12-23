@@ -168,3 +168,125 @@ func TestTwoClicksAtOnceSendTheMoneyOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestAReturnedItemIsRefundedOnlyWhenTheMoneyIsSent — P3-101.
+//
+// Nhà bán nhận hàng xong thì sổ ghi khoản phải trả khách. Trước bản này khoản
+// ấy không vào danh sách nào, và khách thấy "đã hoàn tiền" dù tiền chưa đi.
+func TestAReturnedItemIsRefundedOnlyWhenTheMoneyIsSent(t *testing.T) {
+	a := newAPITest(t)
+	ctx := context.Background()
+	orderID, lineID := a.returnQuantityTwo(t)
+	returnID, sellerID := a.requestReturnOf(t, orderID, lineID), a.sellerOfLine(t, lineID)
+	guest := map[string]string{"X-Guest-Phone": "0900321321"}
+	finance, financeID := a.createAccountWithRoleAndID(t, identity.RoleOpsFinance)
+
+	receive := func(id string) {
+		if err := a.mods.returns.Approve(ctx, id, sellerID); err != nil {
+			t.Fatalf("duyệt: %v", err)
+		}
+		if err := a.mods.returns.ReceiveAndRefund(ctx, id, sellerID); err != nil {
+			t.Fatalf("nhận hàng: %v", err)
+		}
+	}
+	if n := a.countRows("refund_request", "order_id = $1", orderID); n != 0 {
+		t.Fatalf("hàng chưa về mà đã có %d khoản chờ chuyển", n)
+	}
+	receive(returnID)
+
+	paidAt := func() any {
+		res := a.call(http.MethodGet, "/api/v1/orders/"+orderID+"/returns", nil, guest)
+		data, _ := res.body["data"].([]any)
+		for _, x := range data {
+			if m, _ := x.(map[string]any); m["id"] == returnID {
+				return m["refund_paid_at"]
+			}
+		}
+		t.Fatalf("khách không thấy yêu cầu: HTTP %d — %s", res.code, res.raw)
+		return nil
+	}
+	if v := paidAt(); v != nil {
+		t.Errorf("tiền chưa chuyển mà khách thấy mốc %v", v)
+	}
+
+	// Khoản phải trả nằm trong danh sách chờ chuyển của tài chính.
+	list := a.call(http.MethodGet, "/api/v1/admin/refund-requests?status=APPROVED&limit=100",
+		nil, bearer(finance))
+	var row map[string]any
+	data, _ := list.body["data"].([]any)
+	for _, x := range data {
+		if m, _ := x.(map[string]any); m["return_id"] == returnID {
+			row = m
+		}
+	}
+	if row == nil {
+		t.Fatalf("khoản nợ khách không vào danh sách chờ chuyển — %s", list.raw)
+	}
+	var orderNumber string
+	var amount int64
+	if err := a.db.Pool().QueryRow(ctx, `
+		SELECT o.order_number, r.refund_amount
+		  FROM return_request r JOIN "order" o ON o.id = r.order_id
+		 WHERE r.id = $1`, returnID).Scan(&orderNumber, &amount); err != nil {
+		t.Fatalf("đọc đơn: %v", err)
+	}
+	money, _ := row["amount"].(map[string]any)
+	if row["source"] != "RETURN" || row["order_number"] != orderNumber ||
+		row["approved_by"] != nil || money["amount"] != float64(amount) {
+		t.Errorf("dòng chờ chuyển sai: %v (cần đơn %s, %d)", row, orderNumber, amount)
+	}
+
+	id, _ := row["id"].(string)
+	if r := a.call(http.MethodPost, "/api/v1/admin/refund-requests/"+id+"/mark-paid",
+		map[string]any{"reason": paidReason},
+		merge(idemKey(), bearer(finance))); r.code != http.StatusOK {
+		t.Fatalf("ghi nhận đã chuyển: HTTP %d — %s", r.code, r.raw)
+	}
+	if v := a.creditBalance(t, "CUSTOMER_REFUND_PAYABLE", orderID, returnID, id); v != 0 {
+		t.Errorf("đã chuyển tiền mà còn nợ khách %d", v)
+	}
+	if v := a.creditBalance(t, "PLATFORM_CASH", "", id); v != amount {
+		t.Errorf("tiền mặt giảm %d, cần %d", v, amount)
+	}
+	if v, _ := paidAt().(string); v == "" {
+		t.Error("tiền đã chuyển mà khách không thấy mốc")
+	}
+	if n := a.countRows("audit_log",
+		"action = 'refund.mark_paid' AND resource_id = $1 AND actor_id = $2",
+		id, financeID); n != 1 {
+		t.Errorf("có %d vết kiểm toán, cần 1", n)
+	}
+
+	// Trả nốt món còn lại của CÙNG đơn, CÙNG nhà bán: phải mở khoản thứ hai.
+	receive(a.requestReturnOf(t, orderID, lineID))
+	if n := a.countRows("refund_request",
+		"order_id = $1 AND source = 'RETURN'", orderID); n != 2 {
+		t.Errorf("trả hàng hai lần mà có %d khoản hoàn, cần 2", n)
+	}
+}
+
+// requestReturnOf gửi yêu cầu trả MỘT món, trả về mã yêu cầu.
+func (a *apiTest) requestReturnOf(t *testing.T, orderID, lineID string) string {
+	t.Helper()
+	res := a.call(http.MethodPost, "/api/v1/orders/"+orderID+"/returns", map[string]any{
+		"lines": []any{map[string]any{
+			"order_line_id": lineID, "quantity": 1, "reason_code": "DEFECTIVE",
+		}},
+	}, merge(idemKey(), map[string]string{"X-Guest-Phone": "0900321321"}))
+	if res.code != http.StatusCreated {
+		t.Fatalf("xin trả hàng: HTTP %d — %s", res.code, res.raw)
+	}
+	m, _ := res.body["return"].(map[string]any)
+	id, _ := m["id"].(string)
+	return id
+}
+
+func (a *apiTest) sellerOfLine(t *testing.T, lineID string) string {
+	t.Helper()
+	var id string
+	if err := a.db.Pool().QueryRow(context.Background(),
+		`SELECT seller_id FROM order_line WHERE id = $1`, lineID).Scan(&id); err != nil {
+		t.Fatalf("đọc nhà bán: %v", err)
+	}
+	return id
+}

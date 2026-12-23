@@ -8664,10 +8664,33 @@ cùng lúc.
 
 - Đợt đã `PAID` TRƯỚC bản này không tự có bút toán; phải điều chỉnh tay.
   Database phát triển không có đợt nào như vậy.
-- **Còn mở:** tiền hoàn cho hàng TRẢ LẠI (`returns`) cũng dừng ở
-  `CUSTOMER_REFUND_PAYABLE`, chưa có danh sách chờ chuyển hay bước ghi nhận.
+- Tiền hoàn cho hàng TRẢ LẠI (`returns`): làm ở P3-101.
 - `payment.RecordPayout` không ai gọi và trừ `SELLER_PAYABLE`, sai tài khoản so
   với đường đối soát. Đừng nối nó vào mà chưa sửa: nhà bán sẽ bị trừ hai lần.
+
+### P3-101 — ĐÃ LÀM 23/12/2026 — hàng trả lại: "đã hoàn tiền" mà tiền chưa đi
+
+Nhà bán nhận hàng xong thì sổ ghi `CUSTOMER_REFUND_PAYABLE` rồi dừng. Không
+danh sách nào nói còn nợ khách nào, không bước nào ghi nhận đã chuyển — trong
+khi khách và nhà bán đều thấy ngay "Đã hoàn tiền".
+
+**Đã làm:**
+
+- Nhận hàng trả lại mở luôn một `refund_request` (`source = RETURN`) trong cùng
+  giao dịch với bút toán. Mở thẳng ở `APPROVED`: nghĩa vụ phát sinh khi nhà bán
+  nhận hàng; bước CHUYỂN TIỀN vẫn cần `ADMIN` / `OPS_FINANCE` ký.
+- Migration `000070` dựng lại yêu cầu cho các khoản đã ghi sổ từ trước.
+- `ReturnRequest.refund_paid_at`: chỉ khi có mốc này, trang khách và trang nhà
+  bán mới nói "Đã hoàn tiền".
+- Trang quản trị gộp hai nguồn, mặc định mở "Cần xử lý".
+
+**Kiểm chứng:** `make check` xanh với Postgres thật · 86 bài web, build ba app ·
+bấm thử trang quản trị với API thật · migration lùi rồi lên trên bản sao có dữ
+liệu cho lại đúng danh sách cũ · ba phép phá đều đỏ.
+
+**Còn mở:** `ReceiveAndRefund` ghi trạng thái `RECEIVED`, nhập kho và ghi sổ ở
+ba giao dịch rời. Hỏng ở giữa thì yêu cầu kẹt ở `RECEIVED`, bấm lại bị từ chối,
+và khách không được hoàn mà không ai hay.
 
 ---
 

@@ -51,6 +51,7 @@ func newSettlementService(t *testing.T) (*application.Service, *paymentpg.Ledger
 		Ledger:      led,
 		Balances:    paymentpg.NewBalanceStore(p),
 		Settlements: paymentpg.NewSettlementStore(p),
+		Refunds:     paymentpg.NewRefundRequestStore(p),
 	}), led, p
 }
 
@@ -102,7 +103,8 @@ func refundAfterRelease(t *testing.T, svc *application.Service, seller ids.ID, a
 	t.Helper()
 	if _, err := svc.RecordRefund(context.Background(), application.RecordRefundInput{
 		OrderID: ids.MustNew(ids.PrefixOrder), SellerID: seller,
-		Amount: amt(t, amount), SellerClawback: amt(t, amount),
+		RefundID: ids.MustNew(ids.PrefixReturnRequest),
+		Amount:   amt(t, amount), SellerClawback: amt(t, amount),
 		CreatedBy: "test",
 	}); err != nil {
 		t.Fatalf("ghi hoàn hàng: %v", err)

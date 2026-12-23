@@ -108,6 +108,9 @@ Nếu lý do là văn bản tự do, không phân tích được và không ra �
     COMPLETED
 ```
 
+**`REFUNDED` không có nghĩa tiền đã tới tay khách.** Nó nói khoản hoàn đã ghi
+sổ; tiền đi sau, khi tài chính ghi nhận đã chuyển (`refund_paid_at`, P3-101).
+
 ---
 
 ## 6. Quy tắc nhập lại kho — bắt buộc

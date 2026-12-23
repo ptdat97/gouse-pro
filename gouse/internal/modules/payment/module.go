@@ -442,13 +442,17 @@ func (m *Module) RecordRefund(ctx context.Context, req RefundRequest) (*EntryVie
 		return nil, err
 	}
 
-	in := application.RecordRefundInput{
-		OrderID:   orderID,
-		Amount:    amount,
-		CreatedBy: req.CreatedBy,
+	returnID, err := ids.Parse(req.RefundID, ids.PrefixReturnRequest)
+	if err != nil {
+		return nil, ErrInvalidID
 	}
-	if req.RefundID != "" {
-		in.RefundID = ids.ID(req.RefundID)
+
+	in := application.RecordRefundInput{
+		OrderID:     orderID,
+		OrderNumber: req.OrderNumber,
+		RefundID:    returnID,
+		Amount:      amount,
+		CreatedBy:   req.CreatedBy,
 	}
 	if req.SellerID != "" {
 		sellerID, err := ids.Parse(req.SellerID, ids.PrefixSeller)
@@ -470,6 +474,12 @@ func (m *Module) RecordRefund(ctx context.Context, req RefundRequest) (*EntryVie
 	}
 	v := toEntryView(entry)
 	return &v, nil
+}
+
+func (m *Module) RefundsPaidAt(
+	ctx context.Context, returnIDs []string,
+) (map[string]time.Time, error) {
+	return m.svc.RefundsPaidAt(ctx, returnIDs)
 }
 
 func (m *Module) RecordPayout(ctx context.Context, req PayoutRequest) (*EntryView, error) {

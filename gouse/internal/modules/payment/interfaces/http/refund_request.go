@@ -22,6 +22,8 @@ type refundRequestJSON struct {
 	SellerID    string     `json:"seller_id"`
 	Amount      amountJSON `json:"amount"`
 	Status      string     `json:"status"`
+	Source      string     `json:"source"`
+	ReturnID    string     `json:"return_id,omitempty"`
 	CreatedAt   string     `json:"created_at"`
 	ApprovedAt  string     `json:"approved_at,omitempty"`
 	ApprovedBy  string     `json:"approved_by,omitempty"`
@@ -37,6 +39,8 @@ func toRefundRequestJSON(r *domain.RefundRequest) refundRequestJSON {
 			Amount: r.Amount.Amount(), Currency: string(r.Amount.Currency()),
 		},
 		Status:     string(r.Status),
+		Source:     string(r.Source),
+		ReturnID:   r.ReturnID.String(),
 		CreatedAt:  r.CreatedAt.UTC().Format(time.RFC3339),
 		ApprovedBy: r.ApprovedBy.String(),
 		PaidBy:     r.PaidBy.String(),

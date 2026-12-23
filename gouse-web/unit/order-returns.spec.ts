@@ -78,5 +78,7 @@ test("mọi trạng thái đều có nhãn, mã lạ không thành ô trống", 
     expect(returnStatusLabel(s)).not.toBe(s);
   }
   expect(returnStatusLabel("NEW_STATUS")).toBe("NEW_STATUS");
+  expect(returnStatusLabel("REFUNDED")).not.toContain("Đã hoàn tiền");
+  expect(returnStatusLabel("REFUNDED", "2026-12-23T13:00:00Z")).toBe("Đã hoàn tiền");
   expect(new Set(Object.values(RETURN_REASONS)).size).toBe(10);
 });

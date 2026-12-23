@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
 	"github.com/fashion-commerce/platform/internal/modules/returns/application"
@@ -134,9 +135,10 @@ func (h *CustomerHandler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out := make([]returnJSON, 0, len(ds))
-	for _, y := range ds {
-		out = append(out, toJSON(y))
+	out, err := toListJSON(r.Context(), h.svc, ds)
+	if err != nil {
+		h.fail(w, r, translate(err))
+		return
 	}
 	h.ok(w, r, http.StatusOK, map[string]any{"data": out})
 }
@@ -200,9 +202,10 @@ func (h *SellerHandler) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, translate(err))
 		return
 	}
-	out := make([]returnJSON, 0, len(ds))
-	for _, y := range ds {
-		out = append(out, toJSON(y))
+	out, err := toListJSON(r.Context(), h.svc, ds)
+	if err != nil {
+		h.fail(w, r, translate(err))
+		return
 	}
 	h.ok(w, r, http.StatusOK, map[string]any{"data": out})
 }
@@ -339,6 +342,28 @@ type returnJSON struct {
 	RefundAmount moneyJSON        `json:"refund_amount"`
 	Items        []returnLineJSON `json:"items"`
 	RequestedAt  string           `json:"requested_at"`
+
+	// RefundPaidAt chỉ có trong DANH SÁCH: các bước ghi không tra nó.
+	RefundPaidAt string `json:"refund_paid_at,omitempty"`
+}
+
+// toListJSON dựng danh sách, kèm mốc tiền đã chuyển cho khách.
+func toListJSON(
+	ctx context.Context, svc *application.Service, ds []*domain.ReturnRequest,
+) ([]returnJSON, error) {
+	paidAt, err := svc.RefundsPaidAt(ctx, ds)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]returnJSON, 0, len(ds))
+	for _, y := range ds {
+		item := toJSON(y)
+		if t, ok := paidAt[item.ID]; ok {
+			item.RefundPaidAt = t.UTC().Format(time.RFC3339)
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }
 
 func toJSON(y *domain.ReturnRequest) returnJSON {

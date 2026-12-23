@@ -925,6 +925,14 @@ ReturnRequest:
         $ref: '#/ReturnLine'
     requested_at:
       $ref: './common.yaml#/schemas/Timestamp'
+    refund_paid_at:
+      allOf:
+        - $ref: './common.yaml#/schemas/Timestamp'
+      description: |
+        Lúc tiền **đã chuyển** cho khách. Vắng mặt khi chưa chuyển.
+
+        `REFUNDED` chỉ nói khoản hoàn đã ghi sổ; đừng hiện "đã hoàn tiền" khi
+        thiếu trường này. Chỉ có trong các endpoint danh sách.
 
 ReturnLine:
   type: object
@@ -1171,9 +1179,13 @@ SellerBalance:
 RefundRequest:
   type: object
   description: |
-    Tiền khách đã trả cho phần hàng của một nhà bán không được giao — nhà bán
-    hủy gói, hoặc cả đơn bị hủy — chờ quản trị viên duyệt hoàn. Mỗi nhà bán có tối đa một yêu cầu trong một đơn.
-  required: [id, order_id, order_number, seller_id, amount, status, created_at]
+    Một khoản phải chuyển trả khách, theo `source`:
+
+    - `CANCELLATION` — phần hàng đã trả tiền mà không được giao. Mở ở
+      `PENDING`, quản trị viên duyệt. Mỗi nhà bán tối đa một yêu cầu mỗi đơn.
+    - `RETURN` — hàng khách trả lại, nhà bán đã nhận. Mở thẳng ở `APPROVED`,
+      không có `approved_by`. Mỗi yêu cầu trả hàng một khoản.
+  required: [id, order_id, order_number, seller_id, amount, status, source, created_at]
   properties:
     id:
       $ref: './common.yaml#/schemas/Id'
@@ -1192,13 +1204,21 @@ RefundRequest:
     status:
       type: string
       enum: [PENDING, APPROVED, PAID]
+    source:
+      type: string
+      description: Vì sao nợ khách.
+      enum: [CANCELLATION, RETURN]
+    return_id:
+      allOf:
+        - $ref: './common.yaml#/schemas/Id'
+      description: Yêu cầu trả hàng gốc. Chỉ có khi `source = RETURN`.
     created_at:
       $ref: './common.yaml#/schemas/Timestamp'
     approved_at:
       $ref: './common.yaml#/schemas/Timestamp'
     approved_by:
       type: string
-      description: Người duyệt. Vắng mặt khi chưa duyệt.
+      description: Người duyệt. Vắng mặt khi chưa duyệt, hoặc khi `source = RETURN`.
     paid_at:
       $ref: './common.yaml#/schemas/Timestamp'
     paid_by:

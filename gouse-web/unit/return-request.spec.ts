@@ -59,7 +59,7 @@ test("REFUNDED nói về TIỀN, không nói hàng đã xong", () => {
   /**
    * Chỗ dễ nói sai nhất của cả màn hình.
    *
-   * `REFUNDED` nghĩa là tiền đã về tay khách. Món hàng thì vẫn nằm ở
+   * `REFUNDED` nghĩa là khoản hoàn đã ghi sổ. Món hàng thì vẫn nằm ở
    * `Returned` và KHÔNG bán lại được cho tới khi có người kiểm định.
    *
    * Gọi nó là "Hoàn tất" sẽ khiến nhà bán bỏ qua bước kiểm định — và khi
@@ -67,6 +67,9 @@ test("REFUNDED nói về TIỀN, không nói hàng đã xong", () => {
    */
   const label = returnStatusLabel("REFUNDED");
   expect(label).toContain("hoàn tiền");
+  // Chưa có mốc chuyển thì KHÔNG nói "đã": tiền chưa rời nền tảng.
+  expect(label).not.toContain("Đã hoàn tiền");
+  expect(returnStatusLabel("REFUNDED", "2026-12-23T13:00:00Z")).toBe("Đã hoàn tiền");
   expect(label.toLowerCase()).not.toContain("hoàn tất");
 });
 

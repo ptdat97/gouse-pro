@@ -113,11 +113,15 @@ export function offerBadge(
 /**
  * Nhãn cho trạng thái yêu cầu trả hàng.
  *
- * `REFUNDED` là trạng thái CUỐI của tiền, không phải của hàng: tiền đã về
- * tay khách, nhưng món hàng vẫn nằm ở `Returned` cho tới khi kiểm định.
+ * `REFUNDED` nói về tiền, không nói về hàng: khoản hoàn đã ghi sổ, còn món
+ * hàng vẫn nằm ở `Returned` cho tới khi kiểm định. Tiền tới tay khách SAU đó,
+ * khi có `refund_paid_at`.
  * Gọi nó là "Hoàn tất" sẽ khiến nhà bán bỏ qua bước kiểm định và mất hàng.
  */
-export function returnStatusLabel(s: string | undefined): string {
+export function returnStatusLabel(
+  s: string | undefined,
+  refundPaidAt?: string,
+): string {
   switch (s) {
     case "REQUESTED":
       return "Chờ duyệt";
@@ -128,7 +132,7 @@ export function returnStatusLabel(s: string | undefined): string {
     case "RECEIVED":
       return "Đã nhận hàng";
     case "REFUNDED":
-      return "Đã hoàn tiền";
+      return refundPaidAt ? "Đã hoàn tiền" : "Đang hoàn tiền cho khách";
     case "CANCELLED":
       return "Khách đã hủy";
     default:

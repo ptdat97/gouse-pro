@@ -70,9 +70,15 @@ export function returnableLines(
 /**
  * Nhãn trạng thái yêu cầu, nói KHÁCH phải làm gì tiếp.
  *
+ * `REFUNDED` chỉ nói khoản hoàn đã GHI SỔ; tiền đi sau. Nói "đã hoàn tiền"
+ * lúc ấy là bảo khách kiểm tài khoản và không thấy gì.
+ *
  * Mã lạ trả về chính nó, không trả ô trống.
  */
-export function returnStatusLabel(status: string | undefined): string {
+export function returnStatusLabel(
+  status: string | undefined,
+  refundPaidAt?: string,
+): string {
   switch (status) {
     case "REQUESTED":
       return "Chờ nhà bán duyệt";
@@ -83,7 +89,7 @@ export function returnStatusLabel(status: string | undefined): string {
     case "RECEIVED":
       return "Nhà bán đã nhận hàng";
     case "REFUNDED":
-      return "Đã hoàn tiền";
+      return refundPaidAt ? "Đã hoàn tiền" : "Đã nhận hàng — đang chuyển tiền hoàn";
     case "CANCELLED":
       return "Đã hủy yêu cầu";
     default:

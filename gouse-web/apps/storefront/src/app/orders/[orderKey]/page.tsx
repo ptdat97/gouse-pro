@@ -190,7 +190,7 @@ export default function OrderDetailPage({
           {returns.map((r) => (
             <div key={r.id} className="group">
               <p className="group__seller">
-                <Badge>{returnStatusLabel(r.status)}</Badge> Gửi lúc{" "}
+                <Badge>{returnStatusLabel(r.status, r.refund_paid_at)}</Badge> Gửi lúc{" "}
                 {dateTime(r.requested_at)}
               </p>
               {r.reject_reason && <p>Lý do từ chối: {r.reject_reason}</p>}

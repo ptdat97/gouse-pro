@@ -37,7 +37,7 @@ func (a *orderAdapter) GetOrderForReturn(
 	}
 
 	ord := application.Order{
-		ID: ids.ID(v.ID),
+		ID: ids.ID(v.ID), Number: v.OrderNumber,
 		// Trả hàng chỉ mở sau khi hàng ĐÃ tới tay khách. Cho phép sớm hơn
 		// nghĩa là hoàn tiền cho món vẫn đang trên đường.
 		Delivered: v.Status == order.StatusDelivered || v.Status == order.StatusCompleted,
@@ -197,9 +197,10 @@ func (a *paymentAdapter) RecordRefund(
 		return payment.Amount{Value: m.Amount(), Currency: string(m.Currency())}
 	}
 	_, err := a.api.RecordRefund(ctx, payment.RefundRequest{
-		OrderID:  in.OrderID.String(),
-		RefundID: in.ReturnID.String(),
-		Amount:   amount(in.TotalRefund),
+		OrderID:     in.OrderID.String(),
+		OrderNumber: in.OrderNumber,
+		RefundID:    in.ReturnID.String(),
+		Amount:      amount(in.TotalRefund),
 
 		SellerID:         in.SellerID.String(),
 		SellerClawback:   amount(in.ReverseSellerPayable),
@@ -208,6 +209,12 @@ func (a *paymentAdapter) RecordRefund(
 		CreatedBy: "returns",
 	})
 	return err
+}
+
+func (a *paymentAdapter) RefundsPaidAt(
+	ctx context.Context, returnIDs []string,
+) (map[string]time.Time, error) {
+	return a.api.RefundsPaidAt(ctx, returnIDs)
 }
 
 func toMoney(a order.Amount) (money.Money, error) {

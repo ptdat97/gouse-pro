@@ -131,7 +131,7 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
     <section className="panel">
       <p>
         <strong>{r.id}</strong>{" "}
-        <Badge tone={returnTone(r.status)}>{returnStatusLabel(r.status)}</Badge>{" "}
+        <Badge tone={returnTone(r.status)}>{returnStatusLabel(r.status, r.refund_paid_at)}</Badge>{" "}
         <span className="muted">gửi lúc {dateTime(r.requested_at)}</span>
       </p>
 

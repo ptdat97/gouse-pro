@@ -1794,9 +1794,9 @@ refund_requests:
     tags: [Admin]
     summary: Danh sách yêu cầu hoàn tiền
     description: |
-      Khách **đã trả tiền** cho phần hàng không được giao: một nhà bán hủy gói
-      của họ, hoặc cả đơn bị hủy. Hệ thống tự mở yêu cầu theo từng nhà bán;
-      tiền KHÔNG tự hoàn, quản trị viên phải duyệt.
+      Mọi khoản phải chuyển trả khách, từ hai nguồn: phần hàng đã trả tiền mà
+      **không được giao** (`CANCELLATION`), và hàng khách **trả lại**
+      (`RETURN`). Hệ thống tự mở yêu cầu; tiền KHÔNG tự chuyển.
 
       Đơn chưa thu tiền không sinh yêu cầu. Khách trả tiền SAU khi hàng đã bị
       hủy thì yêu cầu mở vào lúc tiền về.

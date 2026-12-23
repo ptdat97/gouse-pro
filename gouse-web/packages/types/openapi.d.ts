@@ -1967,9 +1967,9 @@ export interface paths {
         };
         /**
          * Danh sách yêu cầu hoàn tiền
-         * @description Khách **đã trả tiền** cho phần hàng không được giao: một nhà bán hủy gói
-         *     của họ, hoặc cả đơn bị hủy. Hệ thống tự mở yêu cầu theo từng nhà bán;
-         *     tiền KHÔNG tự hoàn, quản trị viên phải duyệt.
+         * @description Mọi khoản phải chuyển trả khách, từ hai nguồn: phần hàng đã trả tiền mà
+         *     **không được giao** (`CANCELLATION`), và hàng khách **trả lại**
+         *     (`RETURN`). Hệ thống tự mở yêu cầu; tiền KHÔNG tự chuyển.
          *
          *     Đơn chưa thu tiền không sinh yêu cầu. Khách trả tiền SAU khi hàng đã bị
          *     hủy thì yêu cầu mở vào lúc tiền về.
@@ -3412,6 +3412,13 @@ export interface components {
             refund_amount: components["schemas"]["Money"];
             items: components["schemas"]["ReturnLine"][];
             requested_at: components["schemas"]["Timestamp"];
+            /**
+             * @description Lúc tiền **đã chuyển** cho khách. Vắng mặt khi chưa chuyển.
+             *
+             *     `REFUNDED` chỉ nói khoản hoàn đã ghi sổ; đừng hiện "đã hoàn tiền" khi
+             *     thiếu trường này. Chỉ có trong các endpoint danh sách.
+             */
+            refund_paid_at?: components["schemas"]["Timestamp"];
         };
         /**
          * @description Tùy chọn khách hàng, bao gồm **dữ liệu size đặc thù thời trang**.
@@ -3908,8 +3915,12 @@ export interface components {
             reason: string;
         };
         /**
-         * @description Tiền khách đã trả cho phần hàng của một nhà bán không được giao — nhà bán
-         *     hủy gói, hoặc cả đơn bị hủy — chờ quản trị viên duyệt hoàn. Mỗi nhà bán có tối đa một yêu cầu trong một đơn.
+         * @description Một khoản phải chuyển trả khách, theo `source`:
+         *
+         *     - `CANCELLATION` — phần hàng đã trả tiền mà không được giao. Mở ở
+         *       `PENDING`, quản trị viên duyệt. Mỗi nhà bán tối đa một yêu cầu mỗi đơn.
+         *     - `RETURN` — hàng khách trả lại, nhà bán đã nhận. Mở thẳng ở `APPROVED`,
+         *       không có `approved_by`. Mỗi yêu cầu trả hàng một khoản.
          */
         RefundRequest: {
             id: components["schemas"]["Id"];
@@ -3923,9 +3934,16 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "PAID";
+            /**
+             * @description Vì sao nợ khách.
+             * @enum {string}
+             */
+            source: "CANCELLATION" | "RETURN";
+            /** @description Yêu cầu trả hàng gốc. Chỉ có khi `source = RETURN`. */
+            return_id?: components["schemas"]["Id"];
             created_at: components["schemas"]["Timestamp"];
             approved_at?: components["schemas"]["Timestamp"];
-            /** @description Người duyệt. Vắng mặt khi chưa duyệt. */
+            /** @description Người duyệt. Vắng mặt khi chưa duyệt, hoặc khi `source = RETURN`. */
             approved_by?: string;
             paid_at?: components["schemas"]["Timestamp"];
             /** @description Người ghi nhận đã chuyển tiền. Vắng mặt khi chưa chuyển. */

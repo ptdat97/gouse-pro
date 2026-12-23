@@ -52,6 +52,9 @@ type OrderLine struct {
 type Order struct {
 	ID ids.ID
 
+	// Number là mã hiển thị — quản trị viên tra đơn theo nó khi chuyển tiền.
+	Number string
+
 	// Delivered: chỉ đơn ĐÃ GIAO mới trả được.
 	Delivered bool
 
@@ -115,13 +118,20 @@ type PaymentPort interface {
 	// bán, và phần thu lại từ doanh thu nền tảng. Chỉ ghi tổng thì sổ vẫn
 	// cân nhưng số dư nhà bán sai — và số dư ấy là thứ đem đi chi trả.
 	RecordRefund(ctx context.Context, in RefundInput) error
+
+	// RefundsPaidAt trả mốc tiền ĐÃ chuyển cho khách theo mã yêu cầu; yêu cầu
+	// chưa chuyển thì vắng mặt.
+	//
+	// `REFUNDED` chỉ nói khoản hoàn đã GHI SỔ. Tiền đi sau, do người chuyển.
+	RefundsPaidAt(ctx context.Context, returnIDs []string) (map[string]time.Time, error)
 }
 
 // RefundInput là dữ liệu đảo ngược tài chính của một lần trả hàng.
 type RefundInput struct {
-	OrderID  ids.ID
-	ReturnID ids.ID
-	SellerID ids.ID
+	OrderID     ids.ID
+	OrderNumber string
+	ReturnID    ids.ID
+	SellerID    ids.ID
 
 	// TotalRefund là số tiền trả lại khách, theo GIÁ THỰC TRẢ.
 	TotalRefund money.Money
@@ -526,7 +536,11 @@ func (s *Service) ReceiveAndRefund(
 		}
 	}
 
-	reverseCommission, err := s.computeCommissionReversal(ctx, y)
+	ord, err := s.orders.GetOrderForReturn(ctx, y.OrderID())
+	if err != nil {
+		return nil, err
+	}
+	reverseCommission, err := computeCommissionReversal(ord, y)
 	if err != nil {
 		return nil, err
 	}
@@ -536,7 +550,8 @@ func (s *Service) ReceiveAndRefund(
 	}
 
 	if err := s.payment.RecordRefund(ctx, RefundInput{
-		OrderID: y.OrderID(), ReturnID: y.ID(), SellerID: y.SellerID(),
+		OrderID: y.OrderID(), OrderNumber: ord.Number,
+		ReturnID: y.ID(), SellerID: y.SellerID(),
 		TotalRefund: y.RefundAmount(), ReverseCommission: reverseCommission, ReverseSellerPayable: reverseSellerPayable,
 	}); err != nil {
 		return nil, fmt.Errorf("returns: ghi sổ hoàn tiền: %w", err)
@@ -568,14 +583,9 @@ func (s *Service) ReceiveAndRefund(
 // Theo TỶ LỆ phần đã hoàn trên tổng dòng: trả một nửa số lượng thì đảo một
 // nửa hoa hồng. Làm tròn XUỐNG, cùng lý do với tiền hoàn — làm tròn lên ở
 // đây nghĩa là thu lại của nhà bán nhiều hơn phần họ thực sự mất.
-func (s *Service) computeCommissionReversal(
-	ctx context.Context, y *domain.ReturnRequest,
+func computeCommissionReversal(
+	ord Order, y *domain.ReturnRequest,
 ) (money.Money, error) {
-	ord, err := s.orders.GetOrderForReturn(ctx, y.OrderID())
-	if err != nil {
-		return money.Money{}, err
-	}
-
 	byID := map[ids.ID]OrderLine{}
 	for _, d := range ord.Lines {
 		byID[d.ID] = d
@@ -627,6 +637,22 @@ func (s *Service) transition(
 		return nil, err
 	}
 	return y, nil
+}
+
+// RefundsPaidAt trả mốc đã chuyển tiền của các yêu cầu, theo mã yêu cầu.
+func (s *Service) RefundsPaidAt(
+	ctx context.Context, requests []*domain.ReturnRequest,
+) (map[string]time.Time, error) {
+	var refunded []string
+	for _, y := range requests {
+		if y.Status() == domain.StatusRefunded {
+			refunded = append(refunded, y.ID().String())
+		}
+	}
+	if len(refunded) == 0 {
+		return nil, nil
+	}
+	return s.payment.RefundsPaidAt(ctx, refunded)
 }
 
 // ListByOrder trả các yêu cầu trả hàng của một đơn.

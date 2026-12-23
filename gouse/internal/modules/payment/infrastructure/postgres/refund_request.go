@@ -33,24 +33,80 @@ func RefundRequestsForTx(tx pgx.Tx) *RefundRequestStore {
 
 const refundRequestCols = `
 	id, order_id, order_number, seller_id, amount, currency, status,
-	approved_at, approved_by, paid_at, paid_by, created_at, updated_at, version`
+	approved_at, approved_by, paid_at, paid_by, created_at, updated_at, version,
+	source, return_request_id`
 
-// Create ghi yêu cầu mới. Trùng (đơn, nhà bán) là LỖI, không bỏ qua im lặng:
+// Create ghi yêu cầu mới. Trùng (đơn, nhà bán) khi hủy gói là LỖI, không bỏ qua im lặng:
 // dispatcher đã chặn event phát lại, nên trùng ở đây nghĩa là một gói bị tính
 // hai lần.
 func (s *RefundRequestStore) Create(ctx context.Context, r *domain.RefundRequest) error {
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO refund_request (`+refundRequestCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 		r.ID.String(), r.OrderID.String(), r.OrderNumber, r.SellerID.String(),
 		r.Amount.Amount(), string(r.Amount.Currency()), string(r.Status),
 		nullTime(r.ApprovedAt), r.ApprovedBy.String(),
 		nullTime(r.PaidAt), r.PaidBy.String(),
-		r.CreatedAt, r.UpdatedAt, r.Version)
+		r.CreatedAt, r.UpdatedAt, r.Version,
+		string(r.Source), r.ReturnID.String())
 	if err != nil {
 		return fmt.Errorf("payment: ghi yêu cầu hoàn tiền: %w", err)
 	}
 	return nil
+}
+
+// CreateWithEntry ghi yêu cầu và bút toán phải trả khách trong CÙNG giao dịch.
+//
+// Tách ra là có khoản nợ khách trên sổ mà không ai được giao đi chuyển.
+// Bút toán ghi TRƯỚC: hai lượt chạy đua thì lượt sau nhận ErrDuplicateEntry.
+func (s *RefundRequestStore) CreateWithEntry(
+	ctx context.Context, r *domain.RefundRequest, entry *domain.LedgerEntry,
+) error {
+	if s.pool == nil {
+		return errors.New("payment: mở yêu cầu hoàn trả hàng phải tự mở giao dịch")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("payment: mở giao dịch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := LedgerForTx(tx).Append(ctx, entry); err != nil {
+		return err
+	}
+	if err := RefundRequestsForTx(tx).Create(ctx, r); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("payment: chốt giao dịch: %w", err)
+	}
+	return nil
+}
+
+// PaidAtByReturn trả mốc đã chuyển tiền, theo mã yêu cầu trả hàng. Yêu cầu
+// chưa chuyển thì vắng mặt.
+func (s *RefundRequestStore) PaidAtByReturn(
+	ctx context.Context, returnIDs []string,
+) (map[string]time.Time, error) {
+	rows, err := s.q.Query(ctx, `
+		SELECT return_request_id, paid_at FROM refund_request
+		 WHERE source = 'RETURN' AND status = 'PAID'
+		   AND return_request_id = ANY($1)`, returnIDs)
+	if err != nil {
+		return nil, fmt.Errorf("payment: đọc mốc chuyển tiền: %w", err)
+	}
+	defer rows.Close()
+
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var paidAt time.Time
+		if err := rows.Scan(&id, &paidAt); err != nil {
+			return nil, fmt.Errorf("payment: đọc mốc chuyển tiền: %w", err)
+		}
+		out[id] = paidAt
+	}
+	return out, rows.Err()
 }
 
 func (s *RefundRequestStore) FindByID(
@@ -141,12 +197,14 @@ func scanRefundRequest(row pgx.Row) (*domain.RefundRequest, error) {
 		id, orderID, sellerID string
 		currency, status      string
 		approver, payer       string
+		source, returnID      string
 		amount                int64
 		approvedAt, paidAt    *time.Time
 	)
 	if err := row.Scan(&id, &orderID, &r.OrderNumber, &sellerID, &amount,
 		&currency, &status, &approvedAt, &approver, &paidAt, &payer,
-		&r.CreatedAt, &r.UpdatedAt, &r.Version); err != nil {
+		&r.CreatedAt, &r.UpdatedAt, &r.Version,
+		&source, &returnID); err != nil {
 		return nil, err
 	}
 	m, err := money.New(amount, money.Currency(currency))
@@ -157,5 +215,6 @@ func scanRefundRequest(row pgx.Row) (*domain.RefundRequest, error) {
 	r.Amount, r.Status = m, domain.RefundRequestStatus(status)
 	r.ApprovedAt, r.ApprovedBy = deref(approvedAt), ids.ID(approver)
 	r.PaidAt, r.PaidBy = deref(paidAt), ids.ID(payer)
+	r.Source, r.ReturnID = domain.RefundSource(source), ids.ID(returnID)
 	return &r, nil
 }

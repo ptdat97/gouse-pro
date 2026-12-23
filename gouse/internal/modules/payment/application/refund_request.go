@@ -16,6 +16,14 @@ type RefundRequestRepository interface {
 	Create(ctx context.Context, r *domain.RefundRequest) error
 	FindByID(ctx context.Context, id ids.ID) (*domain.RefundRequest, error)
 
+	// CreateWithEntry ghi yêu cầu và bút toán phải trả khách trong CÙNG một
+	// giao dịch. Trả ErrDuplicateEntry khi khoản này đã ghi sổ.
+	CreateWithEntry(ctx context.Context, r *domain.RefundRequest,
+		entry *domain.LedgerEntry) error
+
+	// PaidAtByReturn trả mốc đã chuyển tiền theo mã yêu cầu trả hàng.
+	PaidAtByReturn(ctx context.Context, returnIDs []string) (map[string]time.Time, error)
+
 	// ListByStatus trả yêu cầu của MỌI đơn; `status` rỗng = mọi trạng thái.
 	ListByStatus(ctx context.Context, status string, limit int) ([]*domain.RefundRequest, error)
 
@@ -159,6 +167,20 @@ func (s *Service) ListRefundRequests(
 		return nil, nil
 	}
 	return s.refunds.ListByStatus(ctx, status, limit)
+}
+
+// RefundsPaidAt trả mốc đã chuyển tiền cho các yêu cầu trả hàng. Yêu cầu chưa
+// chuyển thì vắng mặt.
+func (s *Service) RefundsPaidAt(
+	ctx context.Context, returnIDs []string,
+) (map[string]time.Time, error) {
+	if s.refunds == nil {
+		return nil, errors.New("payment: chưa nối kho yêu cầu hoàn tiền")
+	}
+	if len(returnIDs) == 0 {
+		return nil, nil
+	}
+	return s.refunds.PaidAtByReturn(ctx, returnIDs)
 }
 
 // SignRefundInput là dữ liệu ký một bước hoàn tiền.

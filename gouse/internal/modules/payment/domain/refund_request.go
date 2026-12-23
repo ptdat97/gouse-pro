@@ -18,15 +18,27 @@ const (
 	RefundRequestPaid     RefundRequestStatus = "PAID"
 )
 
+// RefundSource nói vì sao nợ khách.
+type RefundSource string
+
+const (
+	// RefundSourceCancellation — khách đã trả tiền cho phần KHÔNG được giao.
+	RefundSourceCancellation RefundSource = "CANCELLATION"
+	// RefundSourceReturn — khách đã nhận hàng rồi trả lại.
+	RefundSourceReturn RefundSource = "RETURN"
+)
+
 // ErrRefundRequestNotFound khi không có yêu cầu hoàn tiền này.
 var ErrRefundRequestNotFound = errors.New("payment: không tìm thấy yêu cầu hoàn tiền")
 
-// RefundRequest là tiền khách ĐÃ TRẢ cho phần hàng không được giao — nhà bán hủy
-// gói, hoặc cả đơn bị hủy.
+// RefundRequest là một khoản tiền phải chuyển trả khách. Hai nguồn:
 //
-// Khác hoàn tiền của `returns`: ở đó khách đã nhận hàng rồi gửi lại. Ở đây
-// khách chưa từng nhận gì, nên không có hàng để kiểm — thứ cần kiểm là con số,
-// và quản trị viên là người ký nó (quyết 23/12/2026, P3-96).
+//	CANCELLATION  phần hàng không được giao. Không có hàng để kiểm, nên quản
+//	              trị viên DUYỆT con số trước (quyết 23/12/2026, P3-96).
+//	RETURN        hàng khách trả lại. Nhà bán nhận hàng là lúc phát sinh
+//	              nghĩa vụ, nên yêu cầu mở thẳng ở APPROVED (P3-101).
+//
+// Cả hai đều cần NGƯỜI ký bước chuyển tiền; không khoản nào tự rời nền tảng.
 //
 // KHÔNG có trạng thái "từ chối": khách đã trả tiền cho món không được giao,
 // nên khoản này luôn phải hoàn. Con số sai thì sửa bằng bút toán điều chỉnh.
@@ -38,6 +50,11 @@ type RefundRequest struct {
 	Amount      money.Money
 	Status      RefundRequestStatus
 
+	Source RefundSource
+	// ReturnID là yêu cầu trả hàng gốc. Rỗng với CANCELLATION.
+	ReturnID ids.ID
+
+	// ApprovedBy rỗng với RETURN: không quản trị viên nào duyệt bước ấy.
 	ApprovedAt time.Time
 	ApprovedBy ids.ID
 
@@ -64,8 +81,28 @@ func NewRefundRequest(
 	return &RefundRequest{
 		ID: id, OrderID: orderID, OrderNumber: orderNumber, SellerID: sellerID,
 		Amount: amount, Status: RefundRequestPending,
+		Source:    RefundSourceCancellation,
 		CreatedAt: now, UpdatedAt: now,
 	}, nil
+}
+
+// NewReturnRefundRequest mở yêu cầu CHỜ CHUYỂN TIỀN cho hàng khách trả lại.
+//
+// Không qua PENDING: bút toán phải trả khách ghi cùng lúc với yêu cầu này.
+func NewReturnRefundRequest(
+	returnID, orderID ids.ID, orderNumber string, sellerID ids.ID,
+	amount money.Money, now time.Time,
+) (*RefundRequest, error) {
+	if returnID.IsZero() {
+		return nil, errors.New("payment: hoàn tiền trả hàng phải có mã yêu cầu trả hàng")
+	}
+	r, err := NewRefundRequest(orderID, orderNumber, sellerID, amount, now)
+	if err != nil {
+		return nil, err
+	}
+	r.Source, r.ReturnID = RefundSourceReturn, returnID
+	r.Status, r.ApprovedAt = RefundRequestApproved, now
+	return r, nil
 }
 
 // Approve ký duyệt hoàn tiền. Chỉ duyệt được MỘT lần.

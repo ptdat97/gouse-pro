@@ -311,6 +311,7 @@ func TestARefundReversesThePosting(t *testing.T) {
 	// Khách hoàn toàn bộ đơn.
 	if _, err := m.RecordRefund(ctx, payment.RefundRequest{
 		OrderID:          orderID,
+		RefundID:         ids.MustNew(ids.PrefixReturnRequest).String(),
 		Amount:           vnd(300000),
 		SellerID:         sellerID,
 		SellerClawback:   vnd(270000),

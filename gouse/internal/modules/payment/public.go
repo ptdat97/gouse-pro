@@ -12,6 +12,7 @@ package payment
 
 import (
 	"context"
+	"time"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
 )
@@ -28,7 +29,13 @@ type API interface {
 	RecordOrderRevenue(ctx context.Context, req OrderRevenueRequest) (*EntryView, error)
 
 	// RecordRefund ghi sổ hoàn tiền — đảo ngược chuỗi ghi sổ ban đầu.
+	//
+	// Cùng lúc mở yêu cầu chờ chuyển tiền cho quản trị viên. KHÔNG chuyển tiền.
 	RecordRefund(ctx context.Context, req RefundRequest) (*EntryView, error)
+
+	// RefundsPaidAt trả mốc tiền ĐÃ chuyển cho khách, theo mã yêu cầu trả hàng.
+	// Yêu cầu chưa chuyển thì vắng mặt.
+	RefundsPaidAt(ctx context.Context, returnIDs []string) (map[string]time.Time, error)
 
 	// RecordPayout ghi sổ chi trả cho seller.
 	//
@@ -114,7 +121,10 @@ type OrderRevenueRequest struct {
 
 // RefundRequest là dữ liệu ghi sổ hoàn tiền.
 type RefundRequest struct {
-	OrderID  string
+	OrderID     string
+	OrderNumber string
+
+	// RefundID là mã yêu cầu trả hàng (`ret_…`). BẮT BUỘC.
 	RefundID string
 	Amount   Amount
 

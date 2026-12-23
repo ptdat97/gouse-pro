@@ -253,7 +253,11 @@ func (s *Service) RecordOrderRevenueWith(
 
 // RecordRefundInput là dữ liệu ghi sổ hoàn tiền.
 type RecordRefundInput struct {
-	OrderID          ids.ID
+	OrderID     ids.ID
+	OrderNumber string
+
+	// RefundID là mã yêu cầu TRẢ HÀNG. BẮT BUỘC: thiếu nó thì không mở được
+	// yêu cầu chuyển tiền, và khoản nợ khách nằm im trên sổ.
 	RefundID         ids.ID
 	Amount           money.Money
 	SellerID         ids.ID
@@ -305,6 +309,8 @@ func (s *Service) ReleaseToAvailableWith(
 	return nil
 }
 
+// RecordRefund ghi khoản phải trả khách khi hàng trả lại đã về, và mở yêu cầu
+// CHUYỂN TIỀN tương ứng.
 func (s *Service) RecordRefund(
 	ctx context.Context, in RecordRefundInput,
 ) (_ *domain.LedgerEntry, result error) {
@@ -317,11 +323,10 @@ func (s *Service) RecordRefund(
 		}
 	}()
 
-	ref := in.RefundID
-	if ref.IsZero() {
-		ref = in.OrderID
+	if s.refunds == nil {
+		return nil, errors.New("payment: chưa nối kho yêu cầu hoàn tiền")
 	}
-	key := "refund:" + ref.String()
+	key := "refund:" + in.RefundID.String()
 
 	if existing, err := s.ledger.FindByIdempotencyKey(ctx, key); err == nil {
 		return existing, nil
@@ -329,6 +334,12 @@ func (s *Service) RecordRefund(
 		return nil, err
 	}
 
+	now := s.clock.Now()
+	request, err := domain.NewReturnRefundRequest(in.RefundID, in.OrderID,
+		in.OrderNumber, in.SellerID, in.Amount, now)
+	if err != nil {
+		return nil, err
+	}
 	entry, err := domain.NewRefundEntry(domain.RefundParams{
 		OrderID:          in.OrderID,
 		RefundID:         in.RefundID,
@@ -338,13 +349,13 @@ func (s *Service) RecordRefund(
 		PlatformClawback: in.PlatformClawback,
 		IdempotencyKey:   key,
 		CreatedBy:        in.CreatedBy,
-		Now:              s.clock.Now(),
+		Now:              now,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.ledger.Append(ctx, entry); err != nil {
+	if err := s.refunds.CreateWithEntry(ctx, request, entry); err != nil {
 		if errors.Is(err, domain.ErrDuplicateEntry) {
 			return s.ledger.FindByIdempotencyKey(ctx, key)
 		}

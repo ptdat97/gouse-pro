@@ -431,6 +431,11 @@ khách vẫn bị thu con số cũ. `order.paid` v2 ghi đủ tiền mặt đã 
 bước KHÔNG chuyển tiền** — việc chuyển xảy ra ngoài hệ thống, `mark-paid` ghi
 nhận nó.
 
+**Hàng khách TRẢ LẠI (P3-101)** vào cùng bảng với `source = RETURN`, mở thẳng ở
+`APPROVED` cùng lúc với bút toán của `RecordRefund`: nhà bán nhận hàng là lúc
+phát sinh nghĩa vụ, không có con số nào để duyệt lại. Bước chuyển tiền thì như
+trên. Mỗi yêu cầu trả hàng một khoản, nên một đơn có thể có nhiều khoản.
+
 Màn hình: `apps/admin/refund-requests`.
 
 ---
@@ -448,7 +453,7 @@ settlement              -- đối soát
 settlement_line
 payout                  -- chi trả
 refund                  -- hoàn tiền
-refund_request          -- yêu cầu hoàn khi nhà bán không giao (P3-96)
+refund_request          -- khoản phải chuyển trả khách (P3-96, P3-101)
 ```
 
 ### Bảng `ledger_entry` và `ledger_line`

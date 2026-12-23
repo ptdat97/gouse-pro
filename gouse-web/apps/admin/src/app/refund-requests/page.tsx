@@ -16,8 +16,9 @@ import { useSession } from "@/lib/session";
 import { refundRequestTone } from "@/lib/status";
 
 /**
- * Trang HOÀN TIỀN KHÁCH — phần hàng đã trả tiền mà không được giao
- * (P3-96: nhà bán hủy gói; P3-97: cả đơn bị hủy).
+ * Trang HOÀN TIỀN KHÁCH — phần hàng đã trả tiền mà không được giao (P3-96,
+ * P3-97), và hàng khách trả lại (P3-101). Khoản trả hàng vào thẳng bước chuyển
+ * tiền: nhà bán nhận hàng là lúc phát sinh nghĩa vụ.
  *
  * Hệ thống tự mở yêu cầu, nhưng KHÔNG tự hoàn. Hai bước, mỗi bước cần lý do:
  * duyệt khoản phải hoàn, rồi ghi nhận khi đã chuyển khoản xong. Không có nút từ chối — khách đã trả cho món không được giao,
@@ -31,12 +32,21 @@ export default function RefundRequestsPage() {
   );
 }
 
+/** Hai trạng thái còn việc phải làm. */
+const OPEN = "OPEN";
+
 const FILTERS = [
+  { value: OPEN, label: "Cần xử lý" },
   { value: "PENDING", label: "Chờ duyệt" },
   { value: "APPROVED", label: "Chờ chuyển tiền" },
   { value: "PAID", label: "Đã chuyển" },
   { value: "", label: "Tất cả" },
 ];
+
+const SOURCE_LABELS: Record<string, string> = {
+  CANCELLATION: "Hàng không được giao",
+  RETURN: "Khách trả hàng",
+};
 
 /** Bước ký ứng với từng trạng thái. Trạng thái không có ở đây là đã xong. */
 const STEPS: Record<
@@ -67,7 +77,7 @@ const STEPS: Record<
 function RefundRequestsView() {
   const { api } = useSession();
   // Mở ra là thấy việc CẦN LÀM, không phải toàn bộ lịch sử.
-  const [status, setStatus] = React.useState("PENDING");
+  const [status, setStatus] = React.useState(OPEN);
   const [rows, setRows] = React.useState<AdminRefundRequest[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -81,8 +91,11 @@ function RefundRequestsView() {
       setLoading(true);
       setError(null);
       try {
-        const res = await listRefundRequests(api, { status: wanted || undefined });
-        setRows(res.data ?? []);
+        const statuses = wanted === OPEN ? ["PENDING", "APPROVED"] : [wanted || undefined];
+        const pages = await Promise.all(
+          statuses.map((s) => listRefundRequests(api, { status: s, limit: 100 })),
+        );
+        setRows(pages.flatMap((p) => p.data ?? []));
       } catch (e) {
         setError(errorText(e));
       } finally {
@@ -123,6 +136,10 @@ function RefundRequestsView() {
       header: "Gian hàng",
       cell: (r) => <span className="mono">{shortId(r.seller_id)}</span>,
     },
+    {
+      header: "Lý do hoàn",
+      cell: (r) => SOURCE_LABELS[r.source] ?? r.source,
+    },
     { header: "Mở lúc", cell: (r) => dateTime(r.created_at) },
     {
       header: "Trạng thái",
@@ -142,6 +159,8 @@ function RefundRequestsView() {
             {" · "}
             {dateTime(r.approved_at)}
           </small>
+        ) : r.source === "RETURN" ? (
+          <small className="muted">Nhà bán nhận hàng · {dateTime(r.approved_at)}</small>
         ) : (
           "—"
         ),
@@ -183,8 +202,8 @@ function RefundRequestsView() {
         <div>
           <h1>Hoàn tiền khách</h1>
           <p className="page__lead">
-            Khách đã trả tiền cho phần hàng không được giao. Đơn hủy cả thì mỗi
-            gian hàng là một dòng. Duyệt xong thì chuyển khoản, rồi quay lại
+            Tiền phải trả khách: hàng đã thanh toán mà không được giao, và hàng
+            khách trả lại. Duyệt xong thì chuyển khoản, rồi quay lại
             ghi nhận. Mỗi bước cần lý do và được ghi vào nhật ký thao tác.
           </p>
         </div>
