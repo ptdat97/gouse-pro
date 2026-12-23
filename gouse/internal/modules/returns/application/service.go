@@ -3,6 +3,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -138,15 +139,23 @@ type Repository interface {
 
 	// SaveWithEvent ghi yêu cầu VÀ chạy fn trong CÙNG giao dịch.
 	SaveWithEvent(ctx context.Context, y *domain.ReturnRequest, fn domain.TxFunc) error
+
+	// Create ghi một yêu cầu MỚI, kiểm số lượng trong CÙNG giao dịch.
+	//
+	// `purchased` là số đã mua của từng dòng. Kho cộng số đã xin với số đang
+	// xin và trả ErrDuplicateLine nếu vượt. Phép kiểm phải nằm ở đây chứ không
+	// ở tầng ứng dụng: hai yêu cầu cùng lúc đều đọc "chưa ai xin" rồi cùng ghi,
+	// và mỗi món thừa là một lần hoàn tiền thừa.
+	//
+	// Trả (yêu cầu cũ, nil) khi `key` đã dùng cho đơn này.
+	Create(ctx context.Context, y *domain.ReturnRequest, key string,
+		purchased map[ids.ID]int, fn domain.TxFunc) (*domain.ReturnRequest, error)
+
+	// FindByKey trả ErrNotFound khi đơn này chưa có yêu cầu nào mang khóa ấy.
+	FindByKey(ctx context.Context, orderID ids.ID, key string) (*domain.ReturnRequest, error)
 	FindByID(ctx context.Context, id ids.ID) (*domain.ReturnRequest, error)
 	FindByOrder(ctx context.Context, orderID ids.ID) ([]*domain.ReturnRequest, error)
 	FindBySeller(ctx context.Context, sellerID ids.ID, status string, limit int) ([]*domain.ReturnRequest, error)
-
-	// AlreadyRequestedLines trả các order_line_id đã có yêu cầu trả CÒN HIỆU LỰC.
-	//
-	// Không có bước này, khách gửi hai yêu cầu cho cùng một món và được
-	// hoàn tiền hai lần cho một lần mua.
-	AlreadyRequestedLines(ctx context.Context, orderID ids.ID) (map[ids.ID]int, error)
 }
 
 // Service là tầng application của module returns.
@@ -321,6 +330,9 @@ type RequestInput struct {
 	CustomerID ids.ID
 	Note       string
 
+	// IdempotencyKey rỗng nghĩa là không chống được gửi lặp.
+	IdempotencyKey string
+
 	Lines []RequestedLine
 }
 
@@ -338,6 +350,18 @@ func (s *Service) Request(
 ) (*domain.ReturnRequest, error) {
 	if len(in.Lines) == 0 {
 		return nil, domain.ErrNoLines
+	}
+
+	// Gửi lại thì trả yêu cầu cũ TRƯỚC mọi phép kiểm khác: yêu cầu đã được
+	// nhận hợp lệ, và hạn đổi trả hết trong lúc mạng đứt không đổi điều đó.
+	if in.IdempotencyKey != "" {
+		existing, err := s.repo.FindByKey(ctx, in.OrderID, in.IdempotencyKey)
+		if err == nil {
+			return replay(existing, in.Lines)
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return nil, err
+		}
 	}
 
 	ord, err := s.orders.GetOrderForReturn(ctx, in.OrderID)
@@ -358,16 +382,12 @@ func (s *Service) Request(
 		return nil, domain.ErrReturnWindowClosed
 	}
 
-	alreadyRequested, err := s.repo.AlreadyRequestedLines(ctx, in.OrderID)
-	if err != nil {
-		return nil, err
-	}
-
 	byID := map[ids.ID]OrderLine{}
 	for _, d := range ord.Lines {
 		byID[d.ID] = d
 	}
 
+	purchased := map[ids.ID]int{}
 	var returnLines []domain.Lines
 	var sellerID ids.ID
 	for _, requested := range in.Lines {
@@ -380,9 +400,7 @@ func (s *Service) Request(
 		if !d.Active {
 			return nil, domain.ErrLineNotActive
 		}
-		if alreadyRequested[lineID]+qty > d.Quantity {
-			return nil, domain.ErrDuplicateLine
-		}
+		purchased[lineID] = d.Quantity
 
 		amount, err := ComputeRefund(ord, d, qty)
 		if err != nil {
@@ -394,8 +412,7 @@ func (s *Service) Request(
 		if sellerID.IsZero() {
 			sellerID = d.SellerID
 		} else if sellerID != d.SellerID {
-			return nil, fmt.Errorf(
-				"returns: một yêu cầu chỉ được chứa hàng của MỘT nhà bán")
+			return nil, domain.ErrMixedSellers
 		}
 
 		returnLines = append(returnLines, domain.Lines{
@@ -422,8 +439,9 @@ func (s *Service) Request(
 	// hàng nghĩa là bảng size sai, và sửa bảng size rẻ hơn nhiều so với
 	// chịu tỷ lệ hoàn cao mãi. Ghi rời nghĩa là có yêu cầu trả hàng mà lý
 	// do không vào được dữ liệu ấy — và nó không tạo ngược được.
+	var publish domain.TxFunc
 	if s.events != nil {
-		if err := s.repo.SaveWithEvent(ctx, y, func(txCtx context.Context) error {
+		publish = func(txCtx context.Context) error {
 			return s.events.PublishReturnRequested(txCtx, ReturnRequested{
 				ReturnID:    y.ID(),
 				OrderID:     y.OrderID(),
@@ -431,13 +449,39 @@ func (s *Service) Request(
 				Lines:       signalLines(y),
 				RequestedAt: y.RequestedAt(),
 			})
-		}); err != nil {
-			return nil, err
 		}
-	} else if err := s.repo.Save(ctx, y); err != nil {
+	}
+
+	saved, err := s.repo.Create(ctx, y, in.IdempotencyKey, purchased, publish)
+	if err != nil {
 		return nil, err
 	}
-	return y, nil
+	if saved.ID() != y.ID() {
+		return replay(saved, in.Lines)
+	}
+	return saved, nil
+}
+
+// replay trả yêu cầu đã ghi khi khách gửi lại ĐÚNG nội dung ấy.
+//
+// Khác nội dung thì báo lỗi, không trả yêu cầu cũ: trả về "thành công" sẽ làm
+// khách tin nội dung mới đã được nhận.
+func replay(existing *domain.ReturnRequest, lines []RequestedLine) (*domain.ReturnRequest, error) {
+	saved := map[ids.ID]domain.Lines{}
+	for _, l := range existing.Lines() {
+		saved[l.OrderLineID] = l
+	}
+	if len(saved) != len(lines) {
+		return nil, domain.ErrKeyReused
+	}
+	for _, l := range lines {
+		old, ok := saved[l.OrderLineID]
+		if !ok || old.Quantity != l.Quantity ||
+			old.ReasonCode != l.ReasonCode || old.Detail != l.Detail {
+			return nil, domain.ErrKeyReused
+		}
+	}
+	return existing, nil
 }
 
 // Approve nhà bán chấp nhận yêu cầu.

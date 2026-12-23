@@ -3,14 +3,17 @@
 import {
   getMyOrder,
   isApiError,
+  listOrderReturns,
   listOrderShipments,
   type OrderShipments,
   type OrderView,
+  type ReturnRequest,
 } from "@fc/api-client";
-import { Alert, Badge } from "@fc/ui";
+import { Alert, Badge, Button } from "@fc/ui";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 
+import { ReturnForm } from "@/components/return-form";
 import {
   dateTime,
   money,
@@ -18,6 +21,7 @@ import {
   returnWindowLabel,
   shipmentStatusLabel,
 } from "@/lib/format";
+import { RETURN_REASONS, returnableLines, returnStatusLabel } from "@/lib/returns";
 import { useShop } from "@/lib/shop";
 
 /**
@@ -53,6 +57,11 @@ export default function OrderDetailPage({
   const [shipments, setShipments] = React.useState<OrderShipments["data"]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
+  // `null` = KHÔNG ĐỌC ĐƯỢC, khác mảng rỗng. Không biết khách đã xin trả gì
+  // thì không mời xin nữa: số lượng còn lại sẽ là con số đoán.
+  const [returns, setReturns] = React.useState<ReturnRequest[] | null>([]);
+  const [returningPackage, setReturningPackage] = React.useState<string | null>(null);
+
   React.useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -67,6 +76,13 @@ export default function OrderDetailPage({
         } catch {
           // Tiến độ giao hỏng thì bỏ qua phần đó — đơn hàng vẫn hiển thị.
           if (!cancelled) setShipments([]);
+        }
+
+        try {
+          const r = await listOrderReturns(api, orderKey, phone);
+          if (!cancelled) setReturns(r.data);
+        } catch {
+          if (!cancelled) setReturns(null);
         }
       } catch (e) {
         if (cancelled) return;
@@ -161,6 +177,43 @@ export default function OrderDetailPage({
         </section>
       )}
 
+      {returns === null && (
+        <Alert tone="warning">
+          Không tải được các yêu cầu trả hàng của đơn này. Tải lại trang để xem
+          hoặc gửi yêu cầu.
+        </Alert>
+      )}
+
+      {returns !== null && returns.length > 0 && (
+        <section className="panel">
+          <h2>Yêu cầu trả hàng</h2>
+          {returns.map((r) => (
+            <div key={r.id} className="group">
+              <p className="group__seller">
+                <Badge>{returnStatusLabel(r.status)}</Badge> Gửi lúc{" "}
+                {dateTime(r.requested_at)}
+              </p>
+              {r.reject_reason && <p>Lý do từ chối: {r.reject_reason}</p>}
+              <ul className="lines">
+                {r.items.map((item) => (
+                  <li key={item.order_line_id} className="line">
+                    <div>
+                      {(order.lines ?? []).find(
+                        (l) => l.order_line_id === item.order_line_id,
+                      )?.product_name ?? item.sku_id}
+                      <div className="muted">
+                        SL {item.quantity} · {RETURN_REASONS[item.reason_code] ?? item.reason_code}
+                      </div>
+                    </div>
+                    <div>{money(item.refund)}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="panel">
         <h2>Tiến độ giao hàng</h2>
 
@@ -174,6 +227,12 @@ export default function OrderDetailPage({
             // Khớp với dòng hàng ĐÃ CÓ từ getOrder — không gọi thêm gì.
             const inThisPackage = (order.lines ?? []).filter((l) =>
               (s.order_line_ids ?? []).includes(l.order_line_id),
+            );
+
+            const returnable = returnableLines(
+              order,
+              s.order_line_ids ?? [],
+              returns ?? [],
             );
 
             return (
@@ -206,6 +265,26 @@ export default function OrderDetailPage({
                     </li>
                   ))}
                 </ul>
+
+                {returns !== null &&
+                  returnable.length > 0 &&
+                  (returningPackage === s.fulfillment_number ? (
+                    <ReturnForm
+                      api={api}
+                      orderKey={orderKey}
+                      guestPhone={phone}
+                      lines={returnable}
+                      onCancel={() => setReturningPackage(null)}
+                      onDone={(created) => {
+                        setReturns((prev) => [created, ...(prev ?? [])]);
+                        setReturningPackage(null);
+                      }}
+                    />
+                  ) : (
+                    <Button onClick={() => setReturningPackage(s.fulfillment_number)}>
+                      Trả hàng trong gói này
+                    </Button>
+                  ))}
               </div>
             );
           })

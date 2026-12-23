@@ -289,18 +289,28 @@ order_returns:
       và là đầu vào cho việc sửa bảng size, sửa mô tả, hoặc truy vết lô
       sản xuất.
 
-      Khách trả được **từng dòng hàng**, không phải cả đơn.
+      Khách trả được **từng dòng hàng**, không phải cả đơn. Mọi dòng trong
+      một yêu cầu phải của **cùng một nhà bán** — người duyệt là nhà bán.
+
+      Khách vãng lai chứng minh đơn của mình bằng `X-Guest-Phone`, như
+      `listOrderReturns`.
 
       Hoàn tiền tính theo **giá thực trả** (sau phân bổ giảm giá).
     operationId: requestReturn
     security:
       - bearerAuth: []
+      - {}
     parameters:
       - name: order_id
         in: path
         required: true
         schema:
           $ref: '../components/common.yaml#/schemas/Id'
+      - name: X-Guest-Phone
+        in: header
+        description: Bắt buộc với khách vãng lai.
+        schema:
+          type: string
       - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
     requestBody:
       required: true
@@ -326,19 +336,12 @@ order_returns:
                       $ref: '../components/schemas.yaml#/ReturnReasonCode'
                     reason_detail:
                       type: string
-                    photo_urls:
-                      type: array
-                      items:
-                        type: string
-                        format: uri
           example:
             lines:
               - order_line_id: oln_01J9XABC123DEF456GHJKMNPQR
                 quantity: 1
                 reason_code: SIZE_TOO_SMALL
                 reason_detail: Vai chật hơn bảng size
-                photo_urls:
-                  - https://cdn.example.com/returns/1.jpg
     responses:
       '201':
         description: Yêu cầu trả hàng đã tạo
@@ -346,19 +349,18 @@ order_returns:
           application/json:
             schema:
               type: object
+              required: [return]
               properties:
-                return_request:
+                return:
                   $ref: '../components/schemas.yaml#/ReturnRequest'
-                instructions:
-                  type: object
-                  properties:
-                    method:
-                      type: string
-                      enum: [DROP_OFF, PICKUP]
-                    note:
-                      type: string
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
       '409':
-        description: Hết hạn đổi trả
+        description: |
+          Hết hạn đổi trả (`RETURN_WINDOW_EXPIRED`), hoặc món đã hủy, đã có yêu
+          cầu đang xử lý, đơn chưa giao xong (`CONFLICT`).
         content:
           application/json:
             schema:
@@ -367,11 +369,7 @@ order_returns:
               error:
                 code: RETURN_WINDOW_EXPIRED
                 message: Đã quá thời hạn đổi trả
-                details:
-                  return_deadline: '2026-08-20T10:15:00Z'
               request_id: req_01J9XABC123DEF456GHJKMNPQR
-      '422':
-        $ref: '../components/common.yaml#/responses/UnprocessableEntity'
 
 order_shipments:
   get:

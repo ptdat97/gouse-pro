@@ -265,6 +265,11 @@ Khách thấy **một đơn hàng** nhưng nhiều lô giao — biểu hiện �
 
 Trường "còn N ngày để đổi trả" quan trọng với thời trang — khách cần biết deadline.
 
+**Đã dựng 23/12/2026 (P3-99):** hạn đổi trả, nút trả hàng theo từng gói đã
+giao, và danh sách yêu cầu đã gửi. Mỗi yêu cầu thuộc một gói vì người duyệt là
+nhà bán. Không đọc được danh sách yêu cầu thì KHÔNG mời trả hàng: đoán sai số
+món còn lại là mời khách làm việc sẽ bị từ chối. Chưa có **đổi** hàng.
+
 ---
 
 ## 7. Yêu cầu hiệu năng

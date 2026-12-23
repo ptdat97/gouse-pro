@@ -8504,8 +8504,7 @@ minh họa `shipments`, thứ `getOrder` không trả); trang đơn hàng nói *
 build storefront xanh · năm phép phá đều đỏ. Chưa xem trên trình duyệt với
 stack đang chạy.
 
-**Còn lại:** khách chưa có nút gửi yêu cầu trả hàng trên web; API
-`requestReturn` đã có.
+Nút gửi yêu cầu trả hàng trên web: làm ở P3-99.
 
 ---
 
@@ -8600,6 +8599,43 @@ một lượt xem, không trông vào bài nào chạy trước. `event_log.sess
 trong `declaredNamespace` là `vis` theo ADR-0020 — vẫn bị KIỂM, chỉ là không suy
 từ tên cột: ghi mã giỏ hay mã phiên vào đó thì đỏ.
 
+### P3-99 — ĐÃ LÀM 23/12/2026 — khách gửi yêu cầu trả hàng trên web, và bốn lỗi nó làm lộ
+
+API `requestReturn` có từ lâu nhưng chưa màn hình nào gọi. Nối vào thì lộ ra:
+
+```text
+gửi lại cùng Idempotency-Key   tạo yêu cầu THỨ HAI
+4 yêu cầu cùng lúc cho 2 món   cả 4 đều được nhận
+quá hạn đổi trả                HTTP 500 "Đã có lỗi xảy ra"
+trộn hàng hai nhà bán          HTTP 500
+```
+
+Hai lỗi đầu là tiền: mỗi yêu cầu thừa có thể thành một lần hoàn tiền thừa.
+Ràng buộc UNIQUE ở migration 000033 tự nhận là chặn việc này nhưng không:
+nó chỉ duy nhất TRONG một yêu cầu.
+
+**Đã làm:**
+
+- Trang đơn hàng: nút "Trả hàng trong gói này" theo từng gói, chọn món, số
+  lượng, lý do; danh sách yêu cầu đã gửi. Khách vãng lai dùng được.
+- Migration `000068`: khóa idempotency, duy nhất trong phạm vi một đơn. Gửi
+  lại đúng nội dung thì nhận lại yêu cầu cũ, kể cả khi hạn vừa hết; khác nội
+  dung thì `409 IDEMPOTENCY_KEY_REUSED`.
+- Phép kiểm số lượng chuyển vào CÙNG giao dịch với phép ghi, khóa theo đơn.
+- Quá hạn → `409 RETURN_WINDOW_EXPIRED`; trộn nhà bán → `400`.
+- Đặc tả sửa theo máy chủ: phản hồi là `return`, có `X-Guest-Phone`, bỏ
+  `photo_urls` và `instructions` vốn chưa bao giờ hoạt động.
+
+**Kiểm chứng:** `make check` xanh với Postgres thật · 85 bài web, build ba app ·
+Playwright trên stack thật: trả một phần rồi trả nốt, mất mạng rồi gửi lại.
+Năm phép phá ở `returns` đều đỏ. Bài đồng thời ban đầu xanh nhờ may; nay nó
+khóa bảng để dựng đúng thời điểm nguy hiểm.
+
+**Giới hạn:**
+
+- Chưa gửi được ảnh hàng lỗi.
+- Yêu cầu trùng có từ trước bản này không tự gộp.
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này
@@ -8637,7 +8673,7 @@ FUTURE — Phase 2
 | `listMyContent` · `createContent` · `publishContent` · `getContent` · `getOutfit` | `content` |
 | `listMyAffiliateLinks` · `createAffiliateLink` | `affiliate` |
 | `getFeed` | `content` / `recommendation` |
-| `requestReturn` | `return` |
+| ~~`requestReturn`~~ — ĐÃ LÀM, xem P3-99 | `returns` |
 
 ### Phase 2 — Chi trả tự động (1 operation)
 

@@ -224,8 +224,13 @@ type PublicAPI interface {
 | 4 | Hoàn tiền theo giá thực trả (sau phân bổ giảm giá) |
 | 5 | Phải đảo ngược đủ chuỗi tài chính |
 | 6 | Lý do liên quan size phải quay về hồ sơ khách |
-| 7 | Số lượng trả ≤ số lượng đã mua |
+| 7 | Số lượng trả ≤ số lượng đã mua, cộng mọi yêu cầu còn hiệu lực của đơn |
 | 8 | Bên chịu chi phí xác định theo lý do |
+| 9 | Gửi lại cùng `Idempotency-Key` không tạo yêu cầu mới |
+
+Quy tắc 7 và 9 phải kiểm trong CÙNG giao dịch với phép ghi, sau khi khóa theo
+đơn (`Store.Create`). Kiểm trước rồi ghi sau thì hai yêu cầu cùng lúc đều đọc
+"chưa ai xin" và cùng được nhận (P3-99).
 
 ---
 

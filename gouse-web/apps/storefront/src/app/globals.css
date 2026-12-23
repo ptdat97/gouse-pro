@@ -400,6 +400,9 @@ a:hover { text-decoration: underline; }
   width: 72px;
 }
 
+.return-line { flex: 1; }
+.return-line .form-row { margin-top: var(--space-3); }
+
 .group {
   margin-bottom: var(--space-8);
 }

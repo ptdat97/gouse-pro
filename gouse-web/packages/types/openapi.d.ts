@@ -897,7 +897,11 @@ export interface paths {
          *     và là đầu vào cho việc sửa bảng size, sửa mô tả, hoặc truy vết lô
          *     sản xuất.
          *
-         *     Khách trả được **từng dòng hàng**, không phải cả đơn.
+         *     Khách trả được **từng dòng hàng**, không phải cả đơn. Mọi dòng trong
+         *     một yêu cầu phải của **cùng một nhà bán** — người duyệt là nhà bán.
+         *
+         *     Khách vãng lai chứng minh đơn của mình bằng `X-Guest-Phone`, như
+         *     `listOrderReturns`.
          *
          *     Hoàn tiền tính theo **giá thực trả** (sau phân bổ giảm giá).
          */
@@ -6173,6 +6177,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Bắt buộc với khách vãng lai. */
+                "X-Guest-Phone"?: string;
                 /**
                  * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
                  *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
@@ -6198,10 +6204,7 @@ export interface operations {
                  *           "order_line_id": "oln_01J9XABC123DEF456GHJKMNPQR",
                  *           "quantity": 1,
                  *           "reason_code": "SIZE_TOO_SMALL",
-                 *           "reason_detail": "Vai chật hơn bảng size",
-                 *           "photo_urls": [
-                 *             "https://cdn.example.com/returns/1.jpg"
-                 *           ]
+                 *           "reason_detail": "Vai chật hơn bảng size"
                  *         }
                  *       ]
                  *     }
@@ -6212,7 +6215,6 @@ export interface operations {
                         quantity: number;
                         reason_code: components["schemas"]["ReturnReasonCode"];
                         reason_detail?: string;
-                        photo_urls?: string[];
                     }[];
                 };
             };
@@ -6225,16 +6227,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        return_request?: components["schemas"]["ReturnRequest"];
-                        instructions?: {
-                            /** @enum {string} */
-                            method?: "DROP_OFF" | "PICKUP";
-                            note?: string;
-                        };
+                        return: components["schemas"]["ReturnRequest"];
                     };
                 };
             };
-            /** @description Hết hạn đổi trả */
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description Hết hạn đổi trả (`RETURN_WINDOW_EXPIRED`), hoặc món đã hủy, đã có yêu
+             *     cầu đang xử lý, đơn chưa giao xong (`CONFLICT`).
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6244,10 +6246,7 @@ export interface operations {
                      * @example {
                      *       "error": {
                      *         "code": "RETURN_WINDOW_EXPIRED",
-                     *         "message": "Đã quá thời hạn đổi trả",
-                     *         "details": {
-                     *           "return_deadline": "2026-08-20T10:15:00Z"
-                     *         }
+                     *         "message": "Đã quá thời hạn đổi trả"
                      *       },
                      *       "request_id": "req_01J9XABC123DEF456GHJKMNPQR"
                      *     }
@@ -6255,7 +6254,6 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            422: components["responses"]["UnprocessableEntity"];
         };
     };
     getMyProfile: {

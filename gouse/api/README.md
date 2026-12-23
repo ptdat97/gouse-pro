@@ -345,13 +345,13 @@ gọi nhiều endpoint rồi ghép lại.
 | Admin | 2 | `adjustInventory` · `getCustomerAsAdmin` |
 | Webhooks | 2 | `receivePaymentWebhook` · `receiveShippingWebhook` |
 
-### Hoãn (16) — `FUTURE`
+### Hoãn (15) — `FUTURE`
 
 Đặc tả **giữ nguyên**; chỉ hoãn phần cài đặt.
 
 | Giai đoạn | Số | Operation |
 |---|---|---|
-| Phase 2 | 12 | `applyAsCreator` · `getMyEarnings` · `getMyAnalytics` · `listMyContent` · `createContent` · `publishContent` · `getContent` · `getOutfit` · `listMyAffiliateLinks` · `createAffiliateLink` · `getFeed` · `requestReturn` |
+| Phase 2 | 11 | `applyAsCreator` · `getMyEarnings` · `getMyAnalytics` · `listMyContent` · `createContent` · `publishContent` · `getContent` · `getOutfit` · `listMyAffiliateLinks` · `createAffiliateLink` · `getFeed` |
 | Phase 2 | 1 | `executePayouts` — `settlement` **chưa có bảng nào**; payment.md ghi "payout tự động → Phase 2". MVP là **đối soát thủ công** |
 | Phase 2+ | 1 | `listProductReviews` — **không có module sở hữu** trong 17 module MVP |
 | Phase 3 | 2 | `createProductionOrder` · `listReplenishmentSuggestions` |

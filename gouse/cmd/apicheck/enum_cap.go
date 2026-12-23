@@ -131,4 +131,4 @@ var unpairedEnums = map[string]string{
 //
 // Nó KHÔNG phải lời hứa rằng phần còn lại đã được kiểm. Công cụ in ra con
 // số ấy ở chế độ `-v` để không ai nhầm.
-const ungatedEnums = 62
+const ungatedEnums = 61

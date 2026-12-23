@@ -105,10 +105,13 @@ func (h *CustomerHandler) request(w http.ResponseWriter, r *http.Request) {
 	}
 
 	shopper, _ := httpserver.ShopperFrom(r.Context())
+	key, _ := httpserver.IdempotencyKeyFrom(r.Context())
 	y, err := h.svc.Request(r.Context(), application.RequestInput{
 		OrderID:    ids.ID(orderID),
 		CustomerID: ids.ID(shopper.CustomerID),
 		Lines:      lines,
+
+		IdempotencyKey: key,
 	})
 	if err != nil {
 		h.fail(w, r, translate(err))
@@ -380,6 +383,15 @@ func translate(err error) error {
 	case errors.Is(err, domain.ErrLineNotActive):
 		return apierror.New(apierror.CodeConflict,
 			"Món này đã bị hủy trước khi giao nên không trả hàng được")
+	case errors.Is(err, domain.ErrReturnWindowClosed):
+		return apierror.New(apierror.CodeReturnWindowExpired,
+			"Đã quá thời hạn đổi trả")
+	case errors.Is(err, domain.ErrKeyReused):
+		return apierror.New(apierror.CodeIdempotencyReused,
+			"Idempotency-Key này đã dùng cho một yêu cầu trả hàng khác")
+	case errors.Is(err, domain.ErrMixedSellers):
+		return apierror.New(apierror.CodeValidationFailed,
+			"Mỗi yêu cầu chỉ gồm hàng của một nhà bán — hãy gửi riêng cho từng nhà bán")
 	case errors.Is(err, domain.ErrDuplicateLine):
 		return apierror.New(apierror.CodeConflict,
 			"Món này đã có yêu cầu trả hàng đang xử lý")

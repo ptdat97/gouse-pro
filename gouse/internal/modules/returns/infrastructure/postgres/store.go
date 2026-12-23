@@ -3,9 +3,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
@@ -51,6 +53,90 @@ func (s *Store) SaveWithEvent(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := write(ctx, tx, y); err != nil {
+		return err
+	}
+
+	if fn != nil {
+		if err := fn(eventbus.WithTx(ctx, tx)); err != nil {
+			return err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("returns: xác nhận giao dịch: %w", err)
+	}
+	return nil
+}
+
+// Create ghi yêu cầu mới — xem hợp đồng ở `application.Repository`.
+//
+// Khóa theo ĐƠN: mọi yêu cầu của một đơn xếp hàng, nên yêu cầu sau luôn thấy
+// số lượng của yêu cầu trước. `pg_advisory_xact_lock` tự nhả khi giao dịch
+// kết thúc.
+func (s *Store) Create(
+	ctx context.Context, y *domain.ReturnRequest, key string,
+	purchased map[ids.ID]int, fn domain.TxFunc,
+) (*domain.ReturnRequest, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("returns: mở giao dịch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`,
+		"return:"+y.OrderID().String()); err != nil {
+		return nil, fmt.Errorf("returns: khóa đơn: %w", err)
+	}
+
+	// Lần gửi trước có thể vừa ghi xong trong lúc ta chờ khóa.
+	if key != "" {
+		var id string
+		err := tx.QueryRow(ctx, `
+			SELECT id FROM return_request
+			 WHERE order_id = $1 AND idempotency_key = $2`,
+			y.OrderID().String(), key).Scan(&id)
+		if err == nil {
+			// Trả kết nối TRƯỚC khi đọc bằng kết nối khác của cùng pool.
+			_ = tx.Rollback(ctx)
+			return s.FindByID(ctx, ids.ID(id))
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("returns: tra khóa idempotency: %w", err)
+		}
+	}
+
+	requested, err := requestedQuantities(ctx, tx, y.OrderID())
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range y.Lines() {
+		if requested[l.OrderLineID]+l.Quantity > purchased[l.OrderLineID] {
+			return nil, domain.ErrDuplicateLine
+		}
+	}
+
+	if err := write(ctx, tx, y); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE return_request SET idempotency_key = $2 WHERE id = $1`,
+		y.ID().String(), key); err != nil {
+		return nil, fmt.Errorf("returns: ghi khóa idempotency: %w", err)
+	}
+	if fn != nil {
+		if err := fn(eventbus.WithTx(ctx, tx)); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("returns: xác nhận giao dịch: %w", err)
+	}
+	return y, nil
+}
+
+// write ghi yêu cầu và các dòng của nó trong giao dịch của bên gọi.
+func write(ctx context.Context, tx pgx.Tx, y *domain.ReturnRequest) error {
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO return_request (`+cols+`)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
@@ -99,16 +185,6 @@ func (s *Store) SaveWithEvent(
 			return fmt.Errorf("returns: ghi dòng trả hàng: %w", err)
 		}
 	}
-
-	if fn != nil {
-		if err := fn(eventbus.WithTx(ctx, tx)); err != nil {
-			return err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("returns: xác nhận giao dịch: %w", err)
-	}
 	return nil
 }
 
@@ -121,6 +197,21 @@ func (s *Store) FindByID(ctx context.Context, id ids.ID) (*domain.ReturnRequest,
 		return nil, domain.ErrNotFound
 	}
 	return y[0], nil
+}
+
+// FindByKey tra yêu cầu theo khóa idempotency, trong phạm vi MỘT đơn.
+func (s *Store) FindByKey(
+	ctx context.Context, orderID ids.ID, key string,
+) (*domain.ReturnRequest, error) {
+	found, err := s.read(ctx, `WHERE order_id = $1 AND idempotency_key = $2`,
+		orderID.String(), key)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, domain.ErrNotFound
+	}
+	return found[0], nil
 }
 
 func (s *Store) FindByOrder(ctx context.Context, orderID ids.ID) ([]*domain.ReturnRequest, error) {
@@ -140,12 +231,14 @@ func (s *Store) FindBySeller(
 		sellerID.String(), status, limit)
 }
 
-// AlreadyRequestedLines đếm số lượng đã xin trả theo từng dòng hàng của đơn.
+// requestedQuantities đếm số lượng đã xin trả theo từng dòng hàng của đơn.
 //
 // CHỈ tính các yêu cầu còn hiệu lực: bị từ chối hoặc đã hủy thì không giữ
 // chỗ nữa, và khách phải xin lại được.
-func (s *Store) AlreadyRequestedLines(ctx context.Context, orderID ids.ID) (map[ids.ID]int, error) {
-	rows, err := s.pool.Query(ctx, `
+func requestedQuantities(
+	ctx context.Context, tx pgx.Tx, orderID ids.ID,
+) (map[ids.ID]int, error) {
+	rows, err := tx.Query(ctx, `
 		SELECT l.order_line_id, sum(l.quantity)
 		  FROM return_line l
 		  JOIN return_request r ON r.id = l.return_request_id

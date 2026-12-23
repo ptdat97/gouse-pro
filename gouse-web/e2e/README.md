@@ -86,18 +86,12 @@ không bộ lọc nào chứng minh được gì. Nó KHÔNG được dùng cho 
 thấy dữ liệu phù hợp" khi việc không tìm thấy chính là triệu chứng của lỗi
 đang cần bắt.
 
-## Bài đang ĐỎ, chưa sửa
+## Bài từng đỏ, nay xanh mà chưa rõ vì sao
 
-```text
-place-order.spec.ts:149   "đơn trộn hàng của hai nhà bán tách thành hai đơn
-                       thực hiện" — đỏ từ 24/09/2026, KHÔNG phải hồi quy
-                       (xác nhận bằng `git stash`: đỏ y hệt trên mã gốc,
-                       kể cả sau khi khởi động lại worker). Chưa điều tra.
-```
-
-Ghi ra đây thay vì để người chạy tự đoán. Một bài đỏ không ai ghi lại sẽ
-được coi là "vẫn thế" ở mọi lượt sau — và khi nó đỏ vì lý do MỚI thì không
-ai nhận ra.
+`place-order.spec.ts:149` (đơn trộn hàng của hai nhà bán) đỏ từ 24/09/2026.
+Ngày 23/12/2026 nó xanh 4/4 lượt trên database vừa gieo, có chạy `cmd/worker`.
+Nguyên nhân cũ chưa được điều tra: nếu nó đỏ lại thì đó không hẳn là hồi quy
+mới.
 
 ## Vì sao không khẳng định "console không có lỗi nào"
 

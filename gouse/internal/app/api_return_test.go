@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/fashion-commerce/platform/internal/modules/fulfillment"
 )
@@ -346,4 +347,214 @@ func (a *apiTest) stockByStatus(t *testing.T, orderID string) stockStatus {
 		t.Fatalf("đọc tồn kho: %v", err)
 	}
 	return tk
+}
+
+// requireError khẳng định mã HTTP và mã lỗi trong thân phản hồi.
+func requireError(t *testing.T, res reply, status int, code string) {
+	t.Helper()
+	body, _ := res.body["error"].(map[string]any)
+	if got, _ := body["code"].(string); res.code != status || got != code {
+		t.Errorf("HTTP %d %q, cần %d %q — %s", res.code, got, status, code, res.raw)
+	}
+}
+
+// TestALateReturnRequestTellsTheCustomerWhy.
+//
+// Miền từ chối đơn quá hạn từ lâu và có test riêng, nhưng tầng HTTP không
+// dịch lỗi ấy: khách nhận HTTP 500 "Đã có lỗi xảy ra", tưởng hệ thống hỏng và
+// bấm lại mãi. Không ai thấy vì chưa màn hình nào gọi endpoint này.
+func TestALateReturnRequestTellsTheCustomerWhy(t *testing.T) {
+	a := newAPITest(t)
+	orderID, lineID, _ := a.buildDeliveredOrder(t)
+
+	if _, err := a.db.Pool().Exec(context.Background(),
+		`UPDATE "order" SET delivered_at = now() - interval '365 days' WHERE id = $1`,
+		orderID); err != nil {
+		t.Fatalf("lùi mốc giao hàng: %v", err)
+	}
+
+	res := a.call(http.MethodPost, "/api/v1/orders/"+orderID+"/returns", map[string]any{
+		"lines": []any{map[string]any{
+			"order_line_id": lineID, "quantity": 1, "reason_code": "CHANGED_MIND",
+		}},
+	}, merge(idemKey(), map[string]string{"X-Guest-Phone": "0900321321"}))
+	requireError(t, res, http.StatusConflict, "RETURN_WINDOW_EXPIRED")
+}
+
+// TestAReturnRequestCannotMixSellers.
+//
+// Người duyệt là nhà bán, nên một yêu cầu trải hai gian hàng không ai duyệt
+// trọn vẹn được. Đó là lỗi của REQUEST, không phải sự cố máy chủ.
+func TestAReturnRequestCannotMixSellers(t *testing.T) {
+	a := newAPITest(t)
+	o := a.placeTwoPackageOrder(t, "COD", "")
+	var lines []any
+	for _, p := range o.packages {
+		a.deliverPackage(t, p)
+		lineID, _ := a.lineOfSeller(t, o.id, p.sellerID)
+		lines = append(lines, map[string]any{
+			"order_line_id": lineID, "quantity": 1, "reason_code": "CHANGED_MIND",
+		})
+	}
+	a.emitEvent(t)
+
+	res := a.call(http.MethodPost, "/api/v1/orders/"+o.id+"/returns",
+		map[string]any{"lines": lines},
+		merge(idemKey(), map[string]string{"X-Guest-Phone": o.phone}))
+	requireError(t, res, http.StatusBadRequest, "VALIDATION_FAILED")
+}
+
+// returnQuantityTwo dựng một đơn ĐÃ GIAO có một dòng số lượng 2.
+//
+// Số lượng 1 che mất lỗi: yêu cầu thứ hai bị chặn vì hết hàng để trả, nên
+// trông như khóa idempotency có tác dụng.
+func (a *apiTest) returnQuantityTwo(t *testing.T) (orderID, lineID string) {
+	t.Helper()
+	orderID, lineID, _ = a.buildDeliveredOrder(t)
+	if _, err := a.db.Pool().Exec(context.Background(), `
+		UPDATE order_line SET quantity = 2 WHERE id = $1`, lineID); err != nil {
+		t.Fatalf("nâng số lượng: %v", err)
+	}
+	return orderID, lineID
+}
+
+func (a *apiTest) requestedQuantity(t *testing.T, orderID string) (requests, quantity int) {
+	t.Helper()
+	if err := a.db.Pool().QueryRow(context.Background(), `
+		SELECT count(DISTINCT r.id), COALESCE(sum(l.quantity), 0)
+		  FROM return_request r JOIN return_line l ON l.return_request_id = r.id
+		 WHERE r.order_id = $1`, orderID).Scan(&requests, &quantity); err != nil {
+		t.Fatalf("đếm yêu cầu trả hàng: %v", err)
+	}
+	return requests, quantity
+}
+
+// TestResendingAReturnWithTheSameKeyCreatesNothingNew.
+//
+// Mạng đứt SAU khi máy chủ đã ghi, khách bấm lại. Trước 23/12/2026 module này
+// nhận `Idempotency-Key` rồi bỏ qua: mua hai, xin trả một, bấm lại là thành
+// hai yêu cầu và hai lần hoàn tiền.
+func TestResendingAReturnWithTheSameKeyCreatesNothingNew(t *testing.T) {
+	a := newAPITest(t)
+	orderID, lineID := a.returnQuantityTwo(t)
+	path := "/api/v1/orders/" + orderID + "/returns"
+	body := func(reason string) map[string]any {
+		return map[string]any{"lines": []any{map[string]any{
+			"order_line_id": lineID, "quantity": 1, "reason_code": reason,
+		}}}
+	}
+	h := merge(idemKey(), map[string]string{"X-Guest-Phone": "0900321321"})
+	id := func(r reply) string {
+		req, _ := r.body["return"].(map[string]any)
+		s, _ := req["id"].(string)
+		return s
+	}
+
+	first := a.call(http.MethodPost, path, body("DEFECTIVE"), h)
+	if first.code != http.StatusCreated {
+		t.Fatalf("lần đầu: HTTP %d — %s", first.code, first.raw)
+	}
+	again := a.call(http.MethodPost, path, body("DEFECTIVE"), h)
+	if again.code != http.StatusCreated || id(again) != id(first) {
+		t.Errorf("gửi lại cùng khóa: HTTP %d, yêu cầu %q, cần đúng yêu cầu cũ %q",
+			again.code, id(again), id(first))
+	}
+
+	// Cùng khóa mà KHÁC nội dung là lỗi của client; trả yêu cầu cũ sẽ làm
+	// khách tưởng nội dung mới đã được nhận.
+	requireError(t, a.call(http.MethodPost, path, body("CHANGED_MIND"), h),
+		http.StatusConflict, "IDEMPOTENCY_KEY_REUSED")
+
+	// Hạn đổi trả hết trong lúc mạng đứt: yêu cầu đã được nhận từ trước, nên
+	// gửi lại vẫn phải thấy nó chứ không phải "đã quá hạn".
+	if _, err := a.db.Pool().Exec(context.Background(),
+		`UPDATE "order" SET delivered_at = now() - interval '365 days' WHERE id = $1`,
+		orderID); err != nil {
+		t.Fatalf("lùi mốc giao hàng: %v", err)
+	}
+	late := a.call(http.MethodPost, path, body("DEFECTIVE"), h)
+	if late.code != http.StatusCreated || id(late) != id(first) {
+		t.Errorf("gửi lại sau khi hết hạn: HTTP %d — %s", late.code, late.raw)
+	}
+
+	if n, q := a.requestedQuantity(t, orderID); n != 1 || q != 1 {
+		t.Errorf("có %d yêu cầu, %d món — cần đúng 1 yêu cầu, 1 món", n, q)
+	}
+}
+
+// holdReturnWrites chặn GHI vào return_request trong 700ms.
+//
+// Dựng thời điểm nguy hiểm thay vì chờ may: khóa bảng cho phép ĐỌC mà chặn
+// GHI, nên mọi lượt đều kiểm xong rồi dừng ngay trước lúc ghi. Thả khóa là
+// chúng ghi cùng lúc. Không có bước này thì bài xanh cả khi mã hở.
+func (a *apiTest) holdReturnWrites(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	gate, err := a.db.Pool().Begin(ctx)
+	if err != nil {
+		t.Fatalf("mở giao dịch chặn: %v", err)
+	}
+	t.Cleanup(func() { _ = gate.Rollback(ctx) })
+	if _, err := gate.Exec(ctx, `LOCK TABLE return_request IN SHARE MODE`); err != nil {
+		t.Fatalf("khóa bảng: %v", err)
+	}
+	time.AfterFunc(700*time.Millisecond, func() { _ = gate.Commit(ctx) })
+}
+
+// TestSimultaneousReturnsNeverExceedWhatWasBought.
+//
+// Mỗi lượt một khóa RIÊNG, nên khóa idempotency không giúp gì: chỉ phép kiểm
+// số lượng nằm CÙNG giao dịch với phép ghi mới chặn được.
+func TestSimultaneousReturnsNeverExceedWhatWasBought(t *testing.T) {
+	a := newAPITest(t)
+	orderID, lineID := a.returnQuantityTwo(t)
+
+	a.holdReturnWrites(t)
+	replies := a.callInParallelWithHeader(4, http.MethodPost,
+		"/api/v1/orders/"+orderID+"/returns", map[string]any{
+			"lines": []any{map[string]any{
+				"order_line_id": lineID, "quantity": 1, "reason_code": "DEFECTIVE",
+			}},
+		}, map[string]string{"X-Guest-Phone": "0900321321"})
+
+	created := 0
+	for _, r := range replies {
+		switch r.code {
+		case http.StatusCreated:
+			created++
+		case http.StatusConflict:
+		default:
+			t.Errorf("HTTP %d, cần 201 hoặc 409 — %s", r.code, r.raw)
+		}
+	}
+	if _, q := a.requestedQuantity(t, orderID); created != 2 || q != 2 {
+		t.Errorf("mua 2 món mà %d yêu cầu được nhận, tổng %d món xin trả — "+
+			"mỗi món thừa là một lần hoàn tiền thừa", created, q)
+	}
+}
+
+// TestSimultaneousResendsShareOneReturn: bấm liên tiếp với CÙNG khóa.
+//
+// Mọi lượt tra khóa trước khi lượt nào kịp ghi, nên chỉ lần tra BÊN TRONG
+// giao dịch mới thấy yêu cầu của lượt thắng.
+func TestSimultaneousResendsShareOneReturn(t *testing.T) {
+	a := newAPITest(t)
+	orderID, lineID := a.returnQuantityTwo(t)
+	a.holdReturnWrites(t)
+
+	replies := a.callInParallel(4, http.MethodPost,
+		"/api/v1/orders/"+orderID+"/returns", map[string]any{
+			"lines": []any{map[string]any{
+				"order_line_id": lineID, "quantity": 1, "reason_code": "DEFECTIVE",
+			}},
+		}, merge(idemKey(), map[string]string{"X-Guest-Phone": "0900321321"}))
+
+	for _, r := range replies {
+		if r.code != http.StatusCreated {
+			t.Errorf("HTTP %d, mọi lượt cần 201 — %s", r.code, r.raw)
+		}
+	}
+	if n, q := a.requestedQuantity(t, orderID); n != 1 || q != 1 {
+		t.Errorf("có %d yêu cầu, %d món — cần đúng 1 yêu cầu, 1 món", n, q)
+	}
 }

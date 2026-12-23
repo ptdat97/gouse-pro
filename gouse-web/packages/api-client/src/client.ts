@@ -86,12 +86,13 @@ export class ApiClient {
   async post<T>(
     path: string,
     body?: unknown,
-    opts?: Pick<RequestOptions, "idempotencyKey">,
+    opts?: Pick<RequestOptions, "idempotencyKey" | "headers">,
   ): Promise<T> {
     return this.request<T>(path, {
       method: "POST",
       body,
       idempotencyKey: opts?.idempotencyKey,
+      headers: opts?.headers,
     });
   }
 

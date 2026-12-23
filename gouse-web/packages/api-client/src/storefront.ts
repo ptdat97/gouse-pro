@@ -465,6 +465,53 @@ export function listOrderShipments(
   );
 }
 
+// ---------------------------------------------------------------- Trả hàng
+
+export type OrderReturns = Ok<operations["listOrderReturns"]>;
+export type ReturnRequest = components["schemas"]["ReturnRequest"];
+export type ReturnReasonCode = components["schemas"]["ReturnReasonCode"];
+export type ReturnRequested = Created<operations["requestReturn"]>;
+export type ReturnRequestLine =
+  operations["requestReturn"]["requestBody"]["content"]["application/json"]["lines"][number];
+
+/** Các yêu cầu trả hàng khách đã gửi cho một đơn. */
+export function listOrderReturns(
+  api: ApiClient,
+  key: string,
+  guestPhone?: string,
+): Promise<OrderReturns> {
+  return api.get<OrderReturns>(
+    `/api/v1/orders/${encodeURIComponent(key)}/returns`,
+    undefined,
+    guestPhone ? { "X-Guest-Phone": guestPhone } : undefined,
+  );
+}
+
+/**
+ * Gửi yêu cầu trả hàng.
+ *
+ * Mọi dòng phải của CÙNG MỘT nhà bán: người duyệt là nhà bán.
+ *
+ * `idempotencyKey` bắt buộc truyền vào: mất mạng SAU khi máy chủ đã ghi thì
+ * lần bấm lại phải mang đúng khóa cũ, nếu không khách nhận "món này đã có yêu
+ * cầu" cho chính yêu cầu họ vừa gửi.
+ */
+export function requestReturn(
+  api: ApiClient,
+  key: string,
+  lines: ReturnRequestLine[],
+  opts: { idempotencyKey: string; guestPhone?: string },
+): Promise<ReturnRequested> {
+  return api.post<ReturnRequested>(
+    `/api/v1/orders/${encodeURIComponent(key)}/returns`,
+    { lines },
+    {
+      idempotencyKey: opts.idempotencyKey,
+      headers: opts.guestPhone ? { "X-Guest-Phone": opts.guestPhone } : undefined,
+    },
+  );
+}
+
 /**
  * Sự kiện hành vi — nửa TRÊN của phễu chuyển đổi.
  *

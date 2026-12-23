@@ -40,6 +40,8 @@ var (
 	ErrVersionConflict    = errors.New("returns: yêu cầu vừa bị thay đổi, hãy đọc lại")
 	ErrLineNotActive      = errors.New("returns: dòng hàng đã hủy, không có gì để trả")
 	ErrDuplicateLine      = errors.New("returns: dòng hàng này đã có yêu cầu trả")
+	ErrKeyReused          = errors.New("returns: khóa idempotency đã dùng cho nội dung khác")
+	ErrMixedSellers       = errors.New("returns: một yêu cầu chỉ được chứa hàng của MỘT nhà bán")
 	ErrQuantityExceeded   = errors.New("returns: số lượng xin trả vượt số đã mua")
 	ErrGoodsNotReceived   = errors.New("returns: chưa nhận được hàng, không kiểm định được")
 	ErrAlreadyInspected   = errors.New("returns: dòng hàng này đã kiểm định rồi")
