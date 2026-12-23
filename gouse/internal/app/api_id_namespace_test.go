@@ -55,6 +55,29 @@ func TestIDNamespacesDoNotOverlap(t *testing.T) {
 		t.Fatalf("đọc kiện hàng: HTTP %d — %s", res.code, res.raw)
 	}
 
+	// Đường của khách ĐÃ ĐĂNG KÝ, kèm thư xác minh. Hai đường này từng ghi hai
+	// loại mã vào nhật ký thư (P3-98), và bài này chỉ thấy khi một bài KHÁC
+	// tình cờ chạy trước và để lại dữ liệu. Phép kiểm phải tự dựng thứ nó
+	// kiểm, không trông vào thứ tự chạy.
+	bear := registerAndOrder(t, a, newEmail("namespace"))
+	if res := a.call(http.MethodPost, "/api/v1/auth/verify-email/resend",
+		nil, bear()); res.code != http.StatusOK {
+		t.Fatalf("gửi thư xác minh: HTTP %d — %s", res.code, res.raw)
+	}
+
+	// Một lượt xem mang mã lượt truy cập, để `event_log.session_id` có dòng.
+	res := a.call(http.MethodPost, "/api/v1/events", map[string]any{
+		"session_id": "vis_namespace_01",
+		"events": []map[string]any{{
+			"name": "product_view", "subject_type": "product",
+			"subject_id": "prd_01JM8X7K2N3P4Q5R6S7T8V9W0X",
+		}},
+	}, nil)
+	// Kiểm cả SỐ dòng nhận: đường này trả 200 kể cả khi bỏ hết sự kiện.
+	if n, _ := res.body["accepted"].(float64); res.code != http.StatusOK || n != 1 {
+		t.Fatalf("ghi sự kiện: HTTP %d, nhận %v dòng — %s", res.code, n, res.raw)
+	}
+
 	idColumns := readIDColumns(t, a)
 
 	// Bước 1: không gian mã của từng bảng, lấy từ chính cột `id` của nó.
@@ -79,12 +102,15 @@ func TestIDNamespacesDoNotOverlap(t *testing.T) {
 		if c.idColumns == "id" {
 			continue
 		}
-		targetTable, present := tableOfColumn(c.table, c.idColumns, namespace)
-		if !present {
-			continue // không suy ra được bảng đích — bỏ qua, xem ghi chú dưới
-		}
-		want := namespace[targetTable]
 		key := c.table + "." + c.idColumns
+		want, source := declaredNamespace[key], "khai trong `declaredNamespace`"
+		if want == "" {
+			targetTable, present := tableOfColumn(c.table, c.idColumns, namespace)
+			if !present {
+				continue // không suy ra được bảng đích — bỏ qua, xem ghi chú dưới
+			}
+			want, source = namespace[targetTable], "lấy từ "+targetTable+".id"
+		}
 
 		for _, tt := range prefixOf(t, a, c.table, c.idColumns) {
 			if !isPrefix(tt) {
@@ -103,13 +129,12 @@ func TestIDNamespacesDoNotOverlap(t *testing.T) {
 					key, tt, want, why)
 				continue
 			}
-			t.Errorf("%s.%s chứa mã %q nhưng phải là %q (không gian của "+
-				"bảng %q, lấy từ %s.id).\n"+
+			t.Errorf("%s.%s chứa mã %q nhưng phải là %q (%s).\n"+
 				"    Một cột mang mã của không gian KHÁC thì mọi phép ghép "+
 				"dựa vào nó khớp 0 dòng, và cả hai đầu vẫn trông đúng khi "+
 				"xét riêng.\n"+
-				"    Cố ý đa hình thì khai vào `ngoaiLeDaHinh` kèm lý do.",
-				c.table, c.idColumns, tt, want, targetTable, targetTable)
+				"    Cố ý đa hình thì khai vào `polymorphicExceptions` kèm lý do.",
+				c.table, c.idColumns, tt, want, source)
 		}
 	}
 
@@ -132,6 +157,17 @@ var polymorphicExceptions = map[string]string{
 	"event_outbox.aggregate_id":       "aggregate_type cho biết aggregate nào",
 	"inventory_movement.reference_id": "reference_type cho biết lý do điều chuyển",
 	"notification_log.reference_id":   "reference_type cho biết thông báo về cái gì",
+}
+
+// declaredNamespace là những cột mà TÊN chỉ sai bảng, nên không suy luận được.
+//
+// Khác `polymorphicExceptions`: cột ở đây chỉ chứa ĐÚNG MỘT loại mã và vẫn bị
+// kiểm, chỉ là theo loại mã khai tay thay vì theo tên cột. Đưa nó vào sổ đa
+// hình sẽ làm phép kiểm im lặng trước chính lỗi mà ADR-0020 sinh ra để xóa.
+var declaredNamespace = map[string]string{
+	// Mã LƯỢT TRUY CẬP do trình duyệt sinh, không phải `session.id`. Cột giữ
+	// tên cũ để khỏi migration vô ích — ADR-0020, quyết định 1 và 2.
+	"event_log.session_id": "vis",
 }
 
 // knownDebt là những cột ĐANG SAI mà bản sửa còn chờ một quyết định.

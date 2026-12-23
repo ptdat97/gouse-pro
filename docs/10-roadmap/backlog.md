@@ -5186,7 +5186,7 @@ Nên bảng mới và cột mới tự động được phủ. Lỗi `order_line
 — thứ cần một lượt chạy Docker thật và một phép so bằng mắt mới tìm ra —
 nay đỏ trong 0,3 giây.
 
-Hai sổ đi kèm, khác nhau có chủ ý: `ngoaiLeDaHinh` là THIẾT KẾ (cột đa
+Hai sổ đi kèm, khác nhau có chủ ý: `polymorphicExceptions` là THIẾT KẾ (cột đa
 hình, phải chỉ ra cột phân loại đi kèm), `noDaBiet` là NỢ (đang sai, chờ
 quyết định — ghi ra thay vì đỏ, vì chặn cả bộ test vì một việc chưa quyết
 được thì người ta xóa phép kiểm chứ không đi quyết).
@@ -8595,8 +8595,10 @@ không; chạy `-shuffle` mới lộ.
 đúng khách; `customer` tra mã khách theo tài khoản trước khi phát token. Tra
 theo tài khoản chứ không theo email, vì lúc ấy email chưa được xác minh.
 
-**Còn lại:** `event_log.session_id` cũng làm bài trên đỏ khi `-shuffle`. Đó là
-thiết kế của ADR-0020 (cột giữ mã lượt truy cập), chỉ chưa khai ngoại lệ.
+**Hàng rào nay tự đứng được:** bài trên tự dựng khách đăng ký, thư xác minh và
+một lượt xem, không trông vào bài nào chạy trước. `event_log.session_id` khai
+trong `declaredNamespace` là `vis` theo ADR-0020 — vẫn bị KIỂM, chỉ là không suy
+từ tên cột: ghi mã giỏ hay mã phiên vào đó thì đỏ.
 
 ---
 
