@@ -34,13 +34,13 @@ var _ domain.Repository = (*LogStore)(nil)
 func (s *LogStore) Save(ctx context.Context, n *domain.Notification) error {
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO notification_log (
-			event_id, channel, category, template, recipient, user_id,
+			event_id, channel, category, template, recipient, customer_id,
 			subject, body, status, provider_message_id, skip_reason,
 			error, attempts, reference_type, reference_id, created_at, sent_at
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		RETURNING id`,
 		n.EventID(), string(n.Channel()), string(n.Category()), n.Template(),
-		n.Recipient(), n.UserID(), n.Subject(), n.Body(), string(n.Status()),
+		n.Recipient(), n.CustomerID(), n.Subject(), n.Body(), string(n.Status()),
 		n.ProviderMessageID(), n.SkipReason(), n.LastError(), n.Attempts(),
 		n.ReferenceType(), n.ReferenceID(), n.CreatedAt(),
 		nullTime(n.SentAt())).Scan(new(int64))
@@ -74,7 +74,7 @@ func (s *LogStore) Update(ctx context.Context, n *domain.Notification) error {
 }
 
 const logCols = `
-	event_id, channel, category, template, recipient, user_id,
+	event_id, channel, category, template, recipient, customer_id,
 	subject, body, status, provider_message_id, skip_reason,
 	error, attempts, reference_type, reference_id, created_at, sent_at`
 
@@ -134,7 +134,7 @@ func scanLog(row interface{ Scan(...any) error }) (*domain.Notification, error) 
 		sentAt  *time.Time
 	)
 	if err := row.Scan(
-		&p.EventID, &channel, &cat, &p.Template, &p.Recipient, &p.UserID,
+		&p.EventID, &channel, &cat, &p.Template, &p.Recipient, &p.CustomerID,
 		&p.Subject, &p.Body, &status, &p.ProviderMessageID, &p.SkipReason,
 		&p.LastError, &p.Attempts, &p.ReferenceType, &p.ReferenceID,
 		&p.CreatedAt, &sentAt,

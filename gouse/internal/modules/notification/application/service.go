@@ -95,8 +95,8 @@ type SendInput struct {
 	Category domain.Category
 	Template string
 
-	Recipient string
-	UserID    string
+	Recipient  string
+	CustomerID string
 
 	Subject string
 	Body    string
@@ -153,7 +153,7 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		Category:      in.Category,
 		Template:      in.Template,
 		Recipient:     in.Recipient,
-		UserID:        in.UserID,
+		CustomerID:    in.CustomerID,
 		Subject:       in.Subject,
 		Body:          in.Body,
 		ReferenceType: in.ReferenceType,
@@ -172,7 +172,7 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 	// "chắc chắn không đồng ý" dẫn tới cùng một hành động; chỉ "chắc chắn
 	// có đồng ý" mới mở đường.
 	if kind, can := domain.RequiredConsent(in.Category, in.Channel); can {
-		skipReason := s.checkConsent(ctx, in.UserID, kind)
+		skipReason := s.checkConsent(ctx, in.CustomerID, kind)
 		if skipReason != "" {
 			return s.recordSkip(ctx, params, skipReason)
 		}

@@ -162,8 +162,8 @@ type Notification struct {
 
 	// recipient lưu NGUYÊN VĂN, không băm: bộ phận hỗ trợ cần trả lời được
 	// "chúng tôi đã gửi tới đâu" khi khách khiếu nại.
-	recipient string
-	userID    string
+	recipient  string
+	customerID string
 
 	subject string
 	body    string
@@ -188,8 +188,8 @@ type NewParams struct {
 	Category Category
 	Template string
 
-	Recipient string
-	UserID    string
+	Recipient  string
+	CustomerID string
 
 	Subject string
 	Body    string
@@ -229,7 +229,7 @@ func New(p NewParams) (*Notification, error) {
 		category:      category,
 		template:      strings.TrimSpace(p.Template),
 		recipient:     strings.TrimSpace(p.Recipient),
-		userID:        p.UserID,
+		customerID:    p.CustomerID,
 		subject:       p.Subject,
 		body:          p.Body,
 		status:        StatusPending,
@@ -269,7 +269,7 @@ func NewSkipped(p NewParams, reason string) *Notification {
 		category:      p.Category,
 		template:      strings.TrimSpace(p.Template),
 		recipient:     recipient,
-		userID:        p.UserID,
+		customerID:    p.CustomerID,
 		status:        StatusSkipped,
 		skipReason:    reason,
 		referenceType: p.ReferenceType,
@@ -285,7 +285,7 @@ type RestoreParams struct {
 	Category          Category
 	Template          string
 	Recipient         string
-	UserID            string
+	CustomerID        string
 	Subject           string
 	Body              string
 	Status            Status
@@ -307,7 +307,7 @@ func Restore(p RestoreParams) *Notification {
 		category:          p.Category,
 		template:          p.Template,
 		recipient:         p.Recipient,
-		userID:            p.UserID,
+		customerID:        p.CustomerID,
 		subject:           p.Subject,
 		body:              p.Body,
 		status:            p.Status,
@@ -327,7 +327,7 @@ func (n *Notification) Channel() Channel          { return n.channel }
 func (n *Notification) Category() Category        { return n.category }
 func (n *Notification) Template() string          { return n.template }
 func (n *Notification) Recipient() string         { return n.recipient }
-func (n *Notification) UserID() string            { return n.userID }
+func (n *Notification) CustomerID() string        { return n.customerID }
 func (n *Notification) Subject() string           { return n.subject }
 func (n *Notification) Body() string              { return n.body }
 func (n *Notification) Status() Status            { return n.status }

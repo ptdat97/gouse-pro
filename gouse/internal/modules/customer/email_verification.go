@@ -141,12 +141,40 @@ func (m *Module) SendVerificationLink(ctx context.Context, userID string) error 
 		return ErrNotificationNotWired
 	}
 
+	// Tra TRƯỚC khi phát token: hỏng ở đây thì chưa có gì được ghi, và liên
+	// kết cũ của khách (phát token mới là hủy nó) vẫn dùng được.
+	customerID, err := m.customerIDOf(ctx, userID)
+	if err != nil {
+		return err
+	}
+
 	token, email, err := m.identity.IssueVerificationToken(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	return m.notifier.SendEmailVerification(ctx, userID, email, token)
+	return m.notifier.SendEmailVerification(ctx, EmailVerification{
+		UserID:     userID,
+		CustomerID: customerID,
+		Email:      email,
+		Token:      token,
+	})
+}
+
+// customerIDOf trả mã khách của một tài khoản, rỗng khi chưa có hồ sơ nào.
+//
+// Tra theo TÀI KHOẢN, không theo email. Lúc này email chưa được xác minh,
+// nên một hồ sơ trùng email có thể thuộc về người khác — ghi mã của họ vào
+// nhật ký thư là gắn hai người vào nhau trước khi có bằng chứng.
+func (m *Module) customerIDOf(ctx context.Context, userID string) (string, error) {
+	profile, err := m.svc.GetByUserID(ctx, ids.ID(userID))
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return profile.ID().String(), nil
 }
 
 // ErrNotificationNotWired: bản dựng này chưa nối module gửi thông báo.

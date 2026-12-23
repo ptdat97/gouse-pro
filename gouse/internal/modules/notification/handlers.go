@@ -147,8 +147,8 @@ func (h *NotifyOnOrderEvents) notifyOrderPlaced(
 
 		// Khách vãng lai: email họ gõ ở ô thanh toán. Khách đã đăng ký
 		// KHÔNG gõ ô đó, nên phải tra hồ sơ — xem `CustomerPort`.
-		Recipient: h.module.recipientEmail(ctx, p.GuestEmail, p.CustomerID),
-		UserID:    p.CustomerID,
+		Recipient:  h.module.recipientEmail(ctx, p.GuestEmail, p.CustomerID),
+		CustomerID: p.CustomerID,
 
 		Subject:       msg.Subject,
 		Body:          msg.Body,
@@ -207,7 +207,7 @@ func (h *NotifyOnOrderEvents) notifyProgress(
 		// mà fulfillment chép lại từ `checkout.completed`, nên nó rỗng
 		// với mọi khách đã đăng ký.
 		Recipient:     h.module.recipientEmail(ctx, p.Email, p.CustomerID),
-		UserID:        p.CustomerID,
+		CustomerID:    p.CustomerID,
 		Subject:       msg.Subject,
 		Body:          msg.Body,
 		ReferenceType: "order",

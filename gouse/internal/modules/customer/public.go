@@ -398,9 +398,24 @@ const (
 type NotifierPort interface {
 	// SendEmailVerification gửi thư chứa liên kết xác minh (P3-15).
 	//
-	// `token` là bản NGUYÊN VĂN — bên cài đặt đưa vào thân thư và KHÔNG
+	// `Token` là bản NGUYÊN VĂN — bên cài đặt đưa vào thân thư và KHÔNG
 	// ghi vào log.
-	SendEmailVerification(ctx context.Context, userID, email, token string) error
+	SendEmailVerification(ctx context.Context, v EmailVerification) error
+}
+
+// EmailVerification là dữ liệu của một thư xác minh email.
+//
+// Struct chứ không phải bốn tham số chuỗi: `UserID` và `CustomerID` cùng
+// kiểu, đứng cạnh nhau, và hoán nhầm chúng thì trình biên dịch không nói gì.
+type EmailVerification struct {
+	// UserID là tài khoản cần xác minh — đối tượng mà lá thư nói về.
+	UserID string
+
+	// CustomerID là hồ sơ khách của tài khoản, rỗng khi chưa có.
+	CustomerID string
+
+	Email string
+	Token string
 }
 
 // OrderPort là những gì customer CẦN từ order.

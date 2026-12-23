@@ -69,7 +69,13 @@ type SendRequest struct {
 
 	Template  string
 	Recipient string
-	UserID    string
+
+	// CustomerID là mã KHÁCH (`cus_`), KHÔNG phải mã tài khoản (`usr_`).
+	//
+	// Bước kiểm đồng ý marketing tra hồ sơ bằng chính giá trị này, nên mã
+	// tài khoản ở đây sẽ không bao giờ tìm thấy đồng ý nào. Rỗng khi người
+	// nhận không gắn với hồ sơ khách.
+	CustomerID string
 
 	Subject string
 	Body    string
@@ -85,9 +91,9 @@ type NotificationView struct {
 	Category string
 	Template string
 
-	Recipient string
-	UserID    string
-	Subject   string
+	Recipient  string
+	CustomerID string
+	Subject    string
 
 	// Status: PENDING, SENT, FAILED, SKIPPED.
 	//

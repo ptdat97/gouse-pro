@@ -8581,6 +8581,23 @@ XANH vì chưa bài nào có khoản giảm chưa phân bổ xuống dòng.
 - Đơn hủy trước bản này không tự sinh yêu cầu hoàn tiền.
 - Ý định thanh toán của đơn đã hủy vẫn được đếm là "chờ thu quá hạn".
 
+### P3-98 — ĐÃ LÀM 23/12/2026 — `notification_log.user_id` chứa hai loại mã
+
+Thư đơn hàng ghi mã khách, thư xác minh email ghi mã tài khoản, vào cùng một
+cột. Đo trên database phát triển: 58 dòng `cus_`, 4 dòng `usr_`. Tra lịch sử
+thư của một người theo mã nào cũng thiếu một nửa.
+
+**Vì sao không ai thấy:** `TestIDNamespacesDoNotOverlap` bắt được, nhưng chỉ
+khi bài thư xác minh chạy TRƯỚC nó trong cùng database. Thứ tự mặc định thì
+không; chạy `-shuffle` mới lộ.
+
+**Đã làm:** migration 000067 đổi cột thành `customer_id` và quy dòng cũ về
+đúng khách; `customer` tra mã khách theo tài khoản trước khi phát token. Tra
+theo tài khoản chứ không theo email, vì lúc ấy email chưa được xác minh.
+
+**Còn lại:** `event_log.session_id` cũng làm bài trên đỏ khi `-shuffle`. Đó là
+thiết kế của ADR-0020 (cột giữ mã lượt truy cập), chỉ chưa khai ngoại lệ.
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này

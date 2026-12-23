@@ -275,7 +275,7 @@ type sendEmailVerification struct{ api notification.API }
 var _ customer.NotifierPort = (*sendEmailVerification)(nil)
 
 func (g *sendEmailVerification) SendEmailVerification(
-	ctx context.Context, userID, email, token string,
+	ctx context.Context, v customer.EmailVerification,
 ) error {
 	if g.api == nil {
 		return customer.ErrNotificationNotWired
@@ -285,20 +285,20 @@ func (g *sendEmailVerification) SendEmailVerification(
 	// vì không nhận được nó nghĩa là không gộp được lịch sử mua hàng của
 	// chính mình. Nhầm hai loại là vi phạm pháp luật ở nhiều thị trường.
 	return g.api.Send(ctx, notification.SendRequest{
-		Channel:   "EMAIL",
-		Category:  "TRANSACTIONAL",
-		Template:  notification.TemplateVerifyEmail,
-		Recipient: email,
-		UserID:    userID,
-		Subject:   "Xác minh địa chỉ email của bạn",
+		Channel:    "EMAIL",
+		Category:   "TRANSACTIONAL",
+		Template:   notification.TemplateVerifyEmail,
+		Recipient:  v.Email,
+		CustomerID: v.CustomerID,
+		Subject:    "Xác minh địa chỉ email của bạn",
 
 		// Token đi vào THÂN thư và không đi đâu khác. Nó KHÔNG được ghi
 		// log: database chỉ giữ bản băm, nên một dòng log lộ ra là mất
 		// toàn bộ giá trị của việc băm.
 		Body: "Nhấn vào liên kết để xác minh email và xem lại lịch sử đơn " +
-			"hàng của bạn:\n\n" + token + "\n\nLiên kết có hiệu lực 24 giờ.",
+			"hàng của bạn:\n\n" + v.Token + "\n\nLiên kết có hiệu lực 24 giờ.",
 
 		ReferenceType: "user",
-		ReferenceID:   userID,
+		ReferenceID:   v.UserID,
 	})
 }

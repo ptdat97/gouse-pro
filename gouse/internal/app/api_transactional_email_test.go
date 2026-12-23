@@ -39,6 +39,35 @@ func TestARegisteredCustomerGetsTheOrderConfirmationEmail(t *testing.T) {
 	}
 
 	email := newEmail("thudangky")
+	registerAndOrder(t, a, email)
+
+	var status, skipReason, recipient string
+	err := a.db.Pool().QueryRow(context.Background(), `
+		SELECT status, skip_reason, recipient
+		FROM notification_log
+		WHERE template = 'order_confirmed'
+		ORDER BY id DESC LIMIT 1`).Scan(&status, &skipReason, &recipient)
+	if err != nil {
+		t.Fatalf("đọc nhật ký gửi thư: %v — không có bản ghi nào nghĩa là "+
+			"bên nhận notification không chạy", err)
+	}
+
+	if status != "SENT" {
+		t.Fatalf("thư xác nhận đơn của khách ĐÃ ĐĂNG KÝ ở trạng thái %q "+
+			"(lý do: %q). Khách vãng lai thì nhận được — ngược đúng chiều "+
+			"đáng lẽ phải có.", status, skipReason)
+	}
+	// So không phân biệt hoa thường: hồ sơ khách lưu email đã chuẩn hóa.
+	if !strings.EqualFold(recipient, email) {
+		t.Errorf("thư gửi tới %q, cần %q — địa chỉ phải là email của hồ sơ "+
+			"khách", recipient, email)
+	}
+}
+
+// registerAndOrder đăng ký một khách, đặt một đơn COD, rồi chạy event để thư
+// xác nhận đi ra. Trả hàm dựng header đăng nhập của khách ấy.
+func registerAndOrder(t *testing.T, a *apiTest, email string) func() map[string]string {
+	t.Helper()
 	tok := a.registerAndLogIn(email)
 	bear := func() map[string]string {
 		h := idemKey()
@@ -81,28 +110,7 @@ func TestARegisteredCustomerGetsTheOrderConfirmationEmail(t *testing.T) {
 
 	// Thư đi qua event, và event đi qua outbox.
 	a.emitEvent(t)
-
-	var status, skipReason, recipient string
-	err := a.db.Pool().QueryRow(context.Background(), `
-		SELECT status, skip_reason, recipient
-		FROM notification_log
-		WHERE template = 'order_confirmed'
-		ORDER BY id DESC LIMIT 1`).Scan(&status, &skipReason, &recipient)
-	if err != nil {
-		t.Fatalf("đọc nhật ký gửi thư: %v — không có bản ghi nào nghĩa là "+
-			"bên nhận notification không chạy", err)
-	}
-
-	if status != "SENT" {
-		t.Fatalf("thư xác nhận đơn của khách ĐÃ ĐĂNG KÝ ở trạng thái %q "+
-			"(lý do: %q). Khách vãng lai thì nhận được — ngược đúng chiều "+
-			"đáng lẽ phải có.", status, skipReason)
-	}
-	// So không phân biệt hoa thường: hồ sơ khách lưu email đã chuẩn hóa.
-	if !strings.EqualFold(recipient, email) {
-		t.Errorf("thư gửi tới %q, cần %q — địa chỉ phải là email của hồ sơ "+
-			"khách", recipient, email)
-	}
+	return bear
 }
 
 // TestAGuestStillGetsTheEmail giữ nửa còn lại của quyết định trên.
@@ -134,5 +142,59 @@ func TestAGuestStillGetsTheEmail(t *testing.T) {
 	}
 	if recipient == "" {
 		t.Error("thư gửi tới địa chỉ rỗng")
+	}
+}
+
+// TestEveryEmailToACustomerCarriesTheSameCustomerID.
+//
+// Hai loại thư đi hai đường: thư xác minh gửi THẲNG lúc đăng ký, thư đơn
+// hàng đi qua event. Trước 23/12/2026 đường đầu ghi mã TÀI KHOẢN (`usr_`)
+// còn đường sau ghi mã KHÁCH (`cus_`) vào cùng một cột, nên tra lịch sử thư
+// của một người theo mã nào cũng thiếu một nửa — và trông vẫn như đủ.
+//
+// Bài này xét CẢ HAI thư của cùng một người: xét riêng từng thư thì mã nào
+// cũng có vẻ hợp lệ.
+func TestEveryEmailToACustomerCarriesTheSameCustomerID(t *testing.T) {
+	a := newAPITest(t)
+	email := newEmail("samecustomer")
+
+	bear := registerAndOrder(t, a, email)
+	if res := a.call(http.MethodPost, "/api/v1/auth/verify-email/resend", nil, bear()); res.code >= 300 {
+		t.Fatalf("gửi thư xác minh: HTTP %d — %s", res.code, res.raw)
+	}
+
+	var customerID string
+	if err := a.db.Pool().QueryRow(context.Background(),
+		`SELECT id FROM customer WHERE lower(email) = lower($1)`, email).Scan(&customerID); err != nil {
+		t.Fatalf("đọc hồ sơ khách: %v", err)
+	}
+
+	rows, err := a.db.Pool().Query(context.Background(), `
+		SELECT template, customer_id FROM notification_log
+		 WHERE lower(recipient) = lower($1)`, email)
+	if err != nil {
+		t.Fatalf("đọc nhật ký gửi thư: %v", err)
+	}
+	defer rows.Close()
+
+	seen := map[string]bool{}
+	for rows.Next() {
+		var template, got string
+		if err := rows.Scan(&template, &got); err != nil {
+			t.Fatalf("đọc nhật ký gửi thư: %v", err)
+		}
+		seen[template] = true
+		if got != customerID {
+			t.Errorf("thư %q mang customer_id = %q, cần %q — tra thư theo "+
+				"khách sẽ sót thư này", template, got, customerID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("đọc nhật ký gửi thư: %v", err)
+	}
+	for _, template := range []string{"email_verification", "order_confirmed"} {
+		if !seen[template] {
+			t.Errorf("không có thư %q — bài test chưa kiểm được đường ấy", template)
+		}
 	}
 }

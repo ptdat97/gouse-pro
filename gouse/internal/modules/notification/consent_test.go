@@ -110,14 +110,14 @@ func TestMarketingStopsWithoutConsent(t *testing.T) {
 			m, pool := newModuleWithCustomer(t, tc.customer)
 
 			err := m.Send(ctx, notification.SendRequest{
-				EventID:   "evt_" + tc.ten,
-				Channel:   tc.channel,
-				Category:  tc.category,
-				Template:  "thu_thu_nghiem",
-				Recipient: "customer@example.com",
-				UserID:    tc.customerID,
-				Subject:   "Thử",
-				Body:      "Thử",
+				EventID:    "evt_" + tc.ten,
+				Channel:    tc.channel,
+				Category:   tc.category,
+				Template:   "thu_thu_nghiem",
+				Recipient:  "customer@example.com",
+				CustomerID: tc.customerID,
+				Subject:    "Thử",
+				Body:       "Thử",
 			})
 			if err != nil {
 				t.Fatalf("Send: %v", err)
@@ -168,14 +168,14 @@ func TestConsentIsCheckedPerChannel(t *testing.T) {
 			m, pool := newModuleWithCustomer(t, k)
 
 			if err := m.Send(ctx, notification.SendRequest{
-				EventID:   "evt_kenh_" + tc.channelName,
-				Channel:   tc.channelName,
-				Category:  notification.CategoryMarketing,
-				Template:  "thu_thu_nghiem",
-				Recipient: "customer@example.com",
-				UserID:    "cus_01",
-				Subject:   "Thử",
-				Body:      "Thử",
+				EventID:    "evt_kenh_" + tc.channelName,
+				Channel:    tc.channelName,
+				Category:   notification.CategoryMarketing,
+				Template:   "thu_thu_nghiem",
+				Recipient:  "customer@example.com",
+				CustomerID: "cus_01",
+				Subject:    "Thử",
+				Body:       "Thử",
 			}); err != nil {
 				t.Fatalf("Send: %v", err)
 			}

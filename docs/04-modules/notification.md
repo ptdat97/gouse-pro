@@ -138,6 +138,11 @@ notification_log
 notification_queue
 ```
 
+`notification_log.customer_id` là mã KHÁCH (`cus_`), không phải mã tài khoản
+(`usr_`): bước kiểm đồng ý marketing tra hồ sơ bằng chính giá trị ấy. Rỗng khi
+người nhận không gắn với hồ sơ khách. Trước 23/12/2026 cột tên `user_id` và
+chứa lẫn cả hai loại mã (P3-98).
+
 **`notification_preference` đã bị BỎ (17/09/2026).** Bảng ấy tồn tại từ
 migration 000015 và không dòng mã nào từng chạm tới. `customer_consent`
 mới là điểm cưỡng chế: `Send` từ chối mọi thư MARKETING/SOCIAL khi chưa
