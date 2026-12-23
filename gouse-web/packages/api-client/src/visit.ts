@@ -20,26 +20,26 @@
  * từng mua", một con số cao hơn và trả lời câu hỏi khác.
  */
 
-const KHOA = "gouse_visit_id";
+const STORAGE_KEY = "gouse_visit_id";
 
 /**
- * maLuotTruyCap trả mã của lượt truy cập hiện tại, tạo nếu chưa có.
+ * getVisitId trả mã của lượt truy cập hiện tại, tạo nếu chưa có.
  *
  * Trả chuỗi RỖNG khi không có sessionStorage — chế độ riêng tư, trình
  * duyệt cũ, hoặc đang chạy ở máy chủ (Next.js render phía server). Rỗng là
  * hợp lệ: backend nhận request không có header và để trống trường phiên,
  * thay vì bịa một mã.
  */
-export function maLuotTruyCap(): string {
+export function getVisitId(): string {
   if (typeof window === "undefined") return "";
 
   try {
-    const co = window.sessionStorage.getItem(KHOA);
-    if (co) return co;
+    const existing = window.sessionStorage.getItem(STORAGE_KEY);
+    if (existing) return existing;
 
-    const moi = sinhMa();
-    window.sessionStorage.setItem(KHOA, moi);
-    return moi;
+    const next = generateId();
+    window.sessionStorage.setItem(STORAGE_KEY, next);
+    return next;
   } catch {
     // sessionStorage ném lỗi khi trình duyệt chặn lưu trữ. Đo đạc không
     // phải lý do để trang hàng ngừng chạy.
@@ -47,10 +47,10 @@ export function maLuotTruyCap(): string {
   }
 }
 
-function sinhMa(): string {
-  const than =
+function generateId(): string {
+  const suffix =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID().replace(/-/g, "")
       : Math.random().toString(36).slice(2).padEnd(24, "0");
-  return `vis_${than}`;
+  return `vis_${suffix}`;
 }

@@ -68,7 +68,7 @@ mất gì. Đổi lại, `useSearchParams` bắt buộc phải nằm trong một
 ngon.
 
 Mười bốn nhóm màu SUY từ `ColorFamily` của đặc tả. Bảng nhãn khai là
-`Record<NhomMau, …>`, nên thêm một nhóm vào đặc tả mà quên nhãn là
+`Record<ColorFamily, …>`, nên thêm một nhóm vào đặc tả mà quên nhãn là
 `typecheck` đỏ — không phải một ô trống khách nhìn thấy trước.
 
 Giá trị lạ trong URL (`?color=CAM_VANG`) bị bỏ ở client. Gửi thẳng lên máy

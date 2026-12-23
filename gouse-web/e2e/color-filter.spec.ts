@@ -30,10 +30,10 @@ import { watchApi } from "./network-errors";
 
 type Page = import("@playwright/test").Page;
 
-const LA_DANH_MUC = (u: string) => u.includes("/api/v1/products") && !u.includes("ids=");
+const isCatalogRequest = (u: string) => u.includes("/api/v1/products") && !u.includes("ids=");
 
 /**
- * Chạy `hanhDong` rồi chờ ĐÚNG lượt gọi danh mục mà nó gây ra.
+ * Chạy `action` rồi chờ ĐÚNG lượt gọi danh mục mà nó gây ra.
  *
  * # Vì sao không dùng `networkidle`
  *
@@ -48,43 +48,43 @@ const LA_DANH_MUC = (u: string) => u.includes("/api/v1/products") && !u.includes
  * Chờ đúng response thì vừa xác định vừa cho ta đọc luôn tham số ĐÃ RỜI
  * trình duyệt — thứ bài này tồn tại để kiểm.
  */
-async function bamVaChoDanhMuc(page: Page, hanhDong: () => Promise<void>) {
+async function actAndWaitForCatalog(page: Page, action: () => Promise<void>) {
   const [res] = await Promise.all([
-    page.waitForResponse((r) => LA_DANH_MUC(r.url()) && r.request().method() === "GET"),
-    hanhDong(),
+    page.waitForResponse((r) => isCatalogRequest(r.url()) && r.request().method() === "GET"),
+    action(),
   ]);
   const body = (await res.json()) as { data?: unknown[] };
-  const soMong = body.data?.length ?? 0;
+  const expectedCount = body.data?.length ?? 0;
 
   // Chờ React vẽ xong đúng số thẻ ấy — `toHaveCount` tự thử lại.
-  await expect(page.locator(".card__name")).toHaveCount(soMong);
+  await expect(page.locator(".card__name")).toHaveCount(expectedCount);
   return {
-    ten: await page.locator(".card__name").allTextContents(),
-    thamSoMau: new URL(res.url()).searchParams.get("color"),
+    name: await page.locator(".card__name").allTextContents(),
+    colorParam: new URL(res.url()).searchParams.get("color"),
   };
 }
 
-async function moDanhMuc(page: Page, duong: string) {
-  return bamVaChoDanhMuc(page, async () => {
-    await page.goto(duong);
+async function openCatalog(page: Page, path: string) {
+  return actAndWaitForCatalog(page, async () => {
+    await page.goto(path);
     await expect(page.getByRole("heading", { name: "Sản phẩm" })).toBeVisible();
   });
 }
 
 test("lọc màu THU HẸP danh mục, và trạng thái sống qua tải lại", async ({ page }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
-  const { ten: tatCa } = await moDanhMuc(page, "/");
+  const { name: allNames } = await openCatalog(page, "/");
 
   // Danh mục rỗng là trạng thái duy nhất bỏ qua được: không có hàng thì
   // không bộ lọc nào chứng minh được gì. Mọi trường hợp khác phải ĐỎ.
-  test.skip(tatCa.length === 0, "danh mục rỗng — không có gì để lọc");
+  test.skip(allNames.length === 0, "danh mục rỗng — không có gì để lọc");
 
   // Tìm một màu THỰC SỰ thu hẹp được: bấm lần lượt cho tới khi số sản
   // phẩm giảm. Không hardcode "Đen" vì dữ liệu mẫu có thể không có màu ấy.
-  const nut = page.locator("button.mau");
-  const soMau = await nut.count();
-  expect(soMau, "bộ lọc màu phải hiện ra").toBeGreaterThan(0);
+  const button = page.locator("button.mau");
+  const swatchCount = await button.count();
+  expect(swatchCount, "bộ lọc màu phải hiện ra").toBeGreaterThan(0);
 
   // Tìm một màu ĐỔI được kết quả. Không hardcode "Đen": dữ liệu mẫu có
   // thể không có màu ấy.
@@ -92,57 +92,57 @@ test("lọc màu THU HẸP danh mục, và trạng thái sống qua tải lại"
   // Điều kiện là ĐỔI, không phải THU HẸP. Nếu cả danh mục chỉ có một nhóm
   // màu thì không màu nào thu hẹp được — nhưng mọi màu KHÁC phải trả về
   // rỗng, và đó vẫn là bằng chứng bộ lọc đang chạy.
-  let daLoc: string[] | null = null;
-  let tenMau = "";
-  let thamSo: string | null = null;
-  for (let i = 0; i < soMau; i++) {
-    const n = nut.nth(i);
-    tenMau = (await n.textContent())?.trim() ?? "";
-    const ra = await bamVaChoDanhMuc(page, () => n.click());
-    if (ra.ten.join("|") !== tatCa.join("|")) {
-      daLoc = ra.ten;
-      thamSo = ra.thamSoMau;
+  let filtered: string[] | null = null;
+  let colorName = "";
+  let param: string | null = null;
+  for (let i = 0; i < swatchCount; i++) {
+    const n = button.nth(i);
+    colorName = (await n.textContent())?.trim() ?? "";
+    const out = await actAndWaitForCatalog(page, () => n.click());
+    if (out.name.join("|") !== allNames.join("|")) {
+      filtered = out.name;
+      param = out.colorParam;
       break;
     }
-    await bamVaChoDanhMuc(page, () => n.click()); // tắt đi, thử màu kế tiếp
+    await actAndWaitForCatalog(page, () => n.click()); // tắt đi, thử màu kế tiếp
   }
 
   // KHÔNG `test.skip` ở đây.
   //
-  // Bản đầu viết `test.skip(daLoc === null, …)`, và khi tôi cố tình phá
+  // Bản đầu viết `test.skip(filtered === null, …)`, và khi tôi cố tình phá
   // `listProducts` để nó không gửi mảng lên dây, bài này BỎ QUA chính nó
   // thay vì đỏ — bộ chạy in "2 passed, 1 skipped" và trông như đã xanh.
   //
   // Mười bốn màu mà không màu nào đổi được kết quả nghĩa là bộ lọc không
   // tới được máy chủ. Đó là chính lỗi bài này sinh ra để bắt.
   expect(
-    daLoc,
-    `bấm đủ ${soMau} màu mà danh mục không đổi — bộ lọc không tới máy chủ`,
+    filtered,
+    `bấm đủ ${swatchCount} màu mà danh mục không đổi — bộ lọc không tới máy chủ`,
   ).not.toBeNull();
 
   // Tham số PHẢI rời trình duyệt. Đây là chỗ hỏng im lặng: mảng không
   // ghép thành chuỗi thì máy chủ bỏ qua và danh mục trả về ĐỦ — trông hệt
   // như không có lỗi.
-  expect(thamSo, "tham số color phải nằm trong request thật").toBeTruthy();
-  expect(new URL(page.url()).searchParams.get("color")).toBe(thamSo);
+  expect(param, "tham số color phải nằm trong request thật").toBeTruthy();
+  expect(new URL(page.url()).searchParams.get("color")).toBe(param);
 
   // Kết quả lọc phải là TẬP CON, không phải một danh sách khác: lọc chỉ
   // được BỚT đi, không được mang về thứ danh mục đầy đủ không có.
-  for (const t of daLoc!) expect(tatCa).toContain(t);
+  for (const t of filtered!) expect(allNames).toContain(t);
 
   await expect(
-    page.getByRole("button", { name: tenMau }),
+    page.getByRole("button", { name: colorName }),
   ).toHaveAttribute("aria-pressed", "true");
 
   // Tải lại: bộ lọc ở URL nên phải sống sót — cả kết quả lẫn nút đang bật.
-  const sauTaiLai = await bamVaChoDanhMuc(page, () => page.reload().then(() => {}));
-  expect(sauTaiLai.ten).toEqual(daLoc);
-  expect(sauTaiLai.thamSoMau).toBe(thamSo);
+  const afterReload = await actAndWaitForCatalog(page, () => page.reload().then(() => {}));
+  expect(afterReload.name).toEqual(filtered);
+  expect(afterReload.colorParam).toBe(param);
   await expect(
-    page.getByRole("button", { name: tenMau }),
+    page.getByRole("button", { name: colorName }),
   ).toHaveAttribute("aria-pressed", "true");
 
-  expect(loi, "không request nào được hỏng").toEqual([]);
+  expect(failures, "không request nào được hỏng").toEqual([]);
 });
 
 test("màu không có hàng nói ĐÚNG lý do, không nói cửa hàng trống", async ({ page }) => {
@@ -152,12 +152,12 @@ test("màu không có hàng nói ĐÚNG lý do, không nói cửa hàng trống"
   await page.goto("/?color=PURPLE,ORANGE,YELLOW,SILVER");
   await expect(page.getByRole("heading", { name: "Sản phẩm" })).toBeVisible();
 
-  const rong = page.getByText("Không có sản phẩm nào màu");
-  const coHang = page.locator(".card__name").first();
+  const emptyNotice = page.getByText("Không có sản phẩm nào màu");
+  const inStock = page.locator(".card__name").first();
 
   // Một trong hai phải đúng: hoặc có hàng, hoặc thông báo nói rõ vì sao.
-  await expect(rong.or(coHang)).toBeVisible({ timeout: 15_000 });
-  if (await rong.isVisible()) {
+  await expect(emptyNotice.or(inStock)).toBeVisible({ timeout: 15_000 });
+  if (await emptyNotice.isVisible()) {
     await expect(page.getByRole("button", { name: "Bỏ lọc màu" })).toBeVisible();
     await expect(page.getByText("Chưa có sản phẩm nào được đăng bán")).toHaveCount(0);
   }
@@ -166,12 +166,12 @@ test("màu không có hàng nói ĐÚNG lý do, không nói cửa hàng trống"
 test("nhóm màu LẠ trong URL không lọc gì và không làm hỏng trang", async ({ page }) => {
   // `?color=CAM_VANG` là thứ ai cũng gõ được vào thanh địa chỉ. Gửi thẳng
   // lên máy chủ thì nó trả rỗng và khách thấy cửa hàng trống.
-  const { ten: tatCa } = await moDanhMuc(page, "/");
-  const rac = await moDanhMuc(page, "/?color=CAM_VANG");
+  const { name: allNames } = await openCatalog(page, "/");
+  const junk = await openCatalog(page, "/?color=CAM_VANG");
 
-  expect(rac.ten).toEqual(tatCa);
+  expect(junk.name).toEqual(allNames);
 
   // …và tham số rác KHÔNG được gửi lên máy chủ: gửi thẳng thì nó trả rỗng
   // và khách thấy cửa hàng trống.
-  expect(rac.thamSoMau).toBeNull();
+  expect(junk.colorParam).toBeNull();
 });

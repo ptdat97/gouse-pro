@@ -4,7 +4,7 @@ import { watchApi } from "./network-errors";
 
 const SELLER_URL = process.env.SELLER_URL ?? "http://localhost:3002";
 const EMAIL = process.env.SELLER_EMAIL ?? "nhaban@example.com";
-const MAT_KHAU = process.env.SELLER_PASSWORD ?? "mat-khau-du-dai-123";
+const PASSWORD = process.env.SELLER_PASSWORD ?? "mat-khau-du-dai-123";
 
 /**
  * Trung tâm người bán chạy ở ORIGIN KHÁC (cổng 3002).
@@ -16,7 +16,7 @@ const MAT_KHAU = process.env.SELLER_PASSWORD ?? "mat-khau-du-dai-123";
  */
 
 /**
- * dangNhap đăng nhập rồi CHỜ tới khi phiên thực sự sẵn sàng.
+ * login đăng nhập rồi CHỜ tới khi phiên thực sự sẵn sàng.
  *
  * Chờ là bắt buộc, không phải cho chắc: `click` chỉ khởi động lời gọi
  * đăng nhập. Điều hướng ngay sau đó sẽ hủy lời gọi giữa chừng, cookie làm
@@ -25,12 +25,12 @@ const MAT_KHAU = process.env.SELLER_PASSWORD ?? "mat-khau-du-dai-123";
  *
  * Mốc chờ là thanh điều hướng: nó chỉ dựng khi đã có hồ sơ người dùng.
  */
-async function dangNhap(page: import("@playwright/test").Page) {
+async function login(page: import("@playwright/test").Page) {
   await page.goto("/");
   const email = page.getByLabel(/Email/i);
   await expect(email).toBeVisible({ timeout: 15_000 });
   await email.fill(EMAIL);
-  await page.getByLabel(/Mật khẩu/i).fill(MAT_KHAU);
+  await page.getByLabel(/Mật khẩu/i).fill(PASSWORD);
   await page.getByRole("button", { name: /Đăng nhập/i }).click();
 
   await expect(
@@ -39,23 +39,23 @@ async function dangNhap(page: import("@playwright/test").Page) {
 }
 
 /**
- * laySkuBatKy lấy một mã SKU CÓ THẬT từ danh mục.
+ * pickAnySku lấy một mã SKU CÓ THẬT từ danh mục.
  *
  * Không hardcode mã: dữ liệu mẫu sinh ULID mới mỗi lần nạp lại, nên mã
  * viết cứng sẽ hỏng ở lần seed tiếp theo — và hỏng theo kiểu khó hiểu
  * ("không tìm thấy SKU") chứ không phải kiểu nói rõ nguyên nhân.
  */
-async function laySkuBatKy(
+async function pickAnySku(
   page: import("@playwright/test").Page,
 ): Promise<string> {
   const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
-  const ds = await page.request.get(`${api}/api/v1/products?limit=1`);
-  const products = (await ds.json()).data ?? [];
+  const productList = await page.request.get(`${api}/api/v1/products?limit=1`);
+  const products = (await productList.json()).data ?? [];
   if (products.length === 0) throw new Error("danh mục trống");
 
-  const ct = await page.request.get(`${api}/api/v1/products/${products[0].id}`);
-  const body = await ct.json();
+  const productDetail = await page.request.get(`${api}/api/v1/products/${products[0].id}`);
+  const body = await productDetail.json();
   for (const v of body.variants ?? []) {
     for (const sku of v.skus ?? []) {
       if (sku.id) return sku.id;
@@ -65,7 +65,7 @@ async function laySkuBatKy(
 }
 
 /**
- * datMotDonMoi đặt một đơn qua API để nhà bán CÓ VIỆC mà làm.
+ * placeNewOrder đặt một đơn qua API để nhà bán CÓ VIỆC mà làm.
  *
  * # Vì sao test tự dựng dữ liệu thay vì dùng dữ liệu có sẵn
  *
@@ -78,9 +78,9 @@ async function laySkuBatKy(
  * NGƯỜI BÁN, và dựng dữ liệu qua giao diện khác sẽ làm nó đỏ vì lý do
  * chẳng liên quan.
  */
-async function datMotDonMoi(page: import("@playwright/test").Page) {
+async function placeNewOrder(page: import("@playwright/test").Page) {
   const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-  const khoa = () => ({ "Idempotency-Key": `req_${Date.now()}${Math.random()}` });
+  const newKey = () => ({ "Idempotency-Key": `req_${Date.now()}${Math.random()}` });
 
   /**
    * Gọi API và ĐÒI nó thành công.
@@ -100,14 +100,14 @@ async function datMotDonMoi(page: import("@playwright/test").Page) {
    * Một bài test dựng dữ liệu mà không kiểm việc dựng sẽ đổ lỗi sai chỗ,
    * và người đọc đi sửa nhầm hệ thống.
    */
-  async function goi(
-    ten: string,
+  async function callApi(
+    name: string,
     f: () => Promise<import("@playwright/test").APIResponse>,
   ) {
     const res = await f();
     if (!res.ok()) {
       throw new Error(
-        `${ten}: HTTP ${res.status()} — ${(await res.text()).slice(0, 300)}`,
+        `${name}: HTTP ${res.status()} — ${(await res.text()).slice(0, 300)}`,
       );
     }
     return res.json();
@@ -143,49 +143,49 @@ async function datMotDonMoi(page: import("@playwright/test").Page) {
   }
 
   // Tìm sản phẩm chứa SKU ấy, rồi offer của ta trên chính SKU ấy.
-  const ds = await goi("đọc danh mục", () =>
+  const productList = await callApi("đọc danh mục", () =>
     page.request.get(`${api}/api/v1/products?limit=50`),
   );
-  const products = ds.data ?? [];
+  const products = productList.data ?? [];
   if (products.length === 0) throw new Error("danh mục trống");
 
   let offer: { id: string } | undefined;
-  const daThu: string[] = [];
+  const tried: string[] = [];
   for (const p of products) {
-    const offers = await goi(`đọc offer của ${p.name}`, () =>
+    const offers = await callApi(`đọc offer của ${p.name}`, () =>
       page.request.get(`${api}/api/v1/products/${p.id}/offers`),
     );
-    const khop = (offers.data ?? []).filter(
+    const matching = (offers.data ?? []).filter(
       (o: { sku_id?: string }) => o.sku_id === skuID,
     );
-    if (khop.length === 0) continue;
+    if (matching.length === 0) continue;
 
-    offer = khop.find((o: { is_sellable?: boolean }) => o.is_sellable);
+    offer = matching.find((o: { is_sellable?: boolean }) => o.is_sellable);
     if (offer) break;
-    daThu.push(`${p.name}: có SKU nhưng hết hàng`);
+    tried.push(`${p.name}: có SKU nhưng hết hàng`);
   }
   if (!offer) {
     throw new Error(
       `không tìm được offer BÁN ĐƯỢC cho SKU ${skuID} của nhà bán đang ` +
-        `đăng nhập. Đã thử: ${daThu.join(" · ") || "(không sản phẩm nào chứa SKU này)"}`,
+        `đăng nhập. Đã thử: ${tried.join(" · ") || "(không sản phẩm nào chứa SKU này)"}`,
     );
   }
 
-  const gio = await goi("thêm vào giỏ", () =>
+  const cart = await callApi("thêm vào giỏ", () =>
     page.request.post(`${api}/api/v1/cart/items`, {
-      headers: khoa(),
+      headers: newKey(),
       data: { offer_id: offer.id, quantity: 1 },
     }),
   );
-  const cartID = gio.cart?.id;
-  if (!cartID) throw new Error(`không đọc được mã giỏ: ${JSON.stringify(gio)}`);
+  const cartID = cart.cart?.id;
+  if (!cartID) throw new Error(`không đọc được mã giỏ: ${JSON.stringify(cart)}`);
 
   // `POST /checkout` trả phiên ở CẤP CAO NHẤT, khác `POST /cart/items`
   // vốn bọc trong `{ cart }`. Hai hình dạng khác nhau là chỗ rất dễ đọc
   // nhầm — và đọc nhầm ở đây không nổ ngay, nó nổ ở một bài test khác.
-  const phien = await goi("mở phiên thanh toán", () =>
+  const checkout = await callApi("mở phiên thanh toán", () =>
     page.request.post(`${api}/api/v1/checkout`, {
-      headers: khoa(),
+      headers: newKey(),
       data: {
         cart_id: cartID,
         guest_email: "nhaban-e2e@example.com",
@@ -193,14 +193,14 @@ async function datMotDonMoi(page: import("@playwright/test").Page) {
       },
     }),
   );
-  const checkoutID = phien.id;
+  const checkoutID = checkout.id;
   if (!checkoutID) {
-    throw new Error(`không đọc được mã phiên: ${JSON.stringify(phien)}`);
+    throw new Error(`không đọc được mã phiên: ${JSON.stringify(checkout)}`);
   }
 
-  await goi("ghi địa chỉ giao", () =>
+  await callApi("ghi địa chỉ giao", () =>
     page.request.patch(`${api}/api/v1/checkout/${checkoutID}/shipping-address`, {
-      headers: khoa(),
+      headers: newKey(),
       data: {
         recipient_name: "Người Nhận E2E",
         phone: "0900999888",
@@ -212,15 +212,15 @@ async function datMotDonMoi(page: import("@playwright/test").Page) {
       },
     }),
   );
-  await goi("chọn cách giao", () =>
+  await callApi("chọn cách giao", () =>
     page.request.patch(`${api}/api/v1/checkout/${checkoutID}/shipping-method`, {
-      headers: khoa(),
+      headers: newKey(),
       data: { shipping_method: "STANDARD" },
     }),
   );
-  await goi("hoàn tất phiên", () =>
+  await callApi("hoàn tất phiên", () =>
     page.request.post(`${api}/api/v1/checkout/${checkoutID}/complete`, {
-      headers: khoa(),
+      headers: newKey(),
       data: { payment_method: "COD" },
     }),
   );
@@ -230,9 +230,9 @@ test.describe("Trung tâm người bán", () => {
   test.use({ baseURL: SELLER_URL });
 
   test("đăng nhập rồi thấy hàng đang bán", async ({ page }) => {
-    const loi = watchApi(page);
+    const failures = watchApi(page);
 
-    await dangNhap(page);
+    await login(page);
 
     await page.getByRole("link", { name: "Hàng đang bán" }).click();
     await expect(
@@ -244,7 +244,7 @@ test.describe("Trung tâm người bán", () => {
       timeout: 15_000,
     });
 
-    expect(loi.map((l) => l.mo_ta)).toEqual([]);
+    expect(failures.map((l) => l.description)).toEqual([]);
   });
 
   /**
@@ -254,9 +254,9 @@ test.describe("Trung tâm người bán", () => {
    * diện phải hiện cái máy chủ trả về chứ không phải cái vừa gõ.
    */
   test("kiểm kê ghi được và hiện số máy chủ trả về", async ({ page }) => {
-    const loi = watchApi(page);
+    const failures = watchApi(page);
 
-    await dangNhap(page);
+    await login(page);
 
     // Điều hướng CỨNG, không phải bấm link: access token nằm trong bộ nhớ
     // nên tải lại trang là mất, và ứng dụng phải khôi phục phiên bằng
@@ -267,9 +267,9 @@ test.describe("Trung tâm người bán", () => {
       page.getByRole("heading", { name: "Hàng đang bán" }),
     ).toBeVisible({ timeout: 15_000 });
 
-    const soLuong = page.getByLabel("Số lượng đã đếm").first();
-    await expect(soLuong).toBeVisible({ timeout: 15_000 });
-    await soLuong.fill("77");
+    const countedInput = page.getByLabel("Số lượng đã đếm").first();
+    await expect(countedInput).toBeVisible({ timeout: 15_000 });
+    await countedInput.fill("77");
     await page.getByLabel("Lý do").first().fill("Kiem ke tu dong E2E");
     await page.getByRole("button", { name: "Cập nhật kho" }).first().click();
 
@@ -277,7 +277,7 @@ test.describe("Trung tâm người bán", () => {
       timeout: 15_000,
     });
 
-    expect(loi.map((l) => l.mo_ta)).toEqual([]);
+    expect(failures.map((l) => l.description)).toEqual([]);
   });
 
   /**
@@ -288,13 +288,13 @@ test.describe("Trung tâm người bán", () => {
    * tư). Nên nút này có hai lớp chặn, và bài test kiểm cả hai.
    */
   test("bàn giao vận chuyển ghi được mã vận đơn", async ({ page }) => {
-    const loi = watchApi(page);
-    await dangNhap(page);
+    const failures = watchApi(page);
+    await login(page);
 
-    // Tự tạo việc cho mình: xem chú thích của datMotDonMoi.
-    await datMotDonMoi(page);
+    // Tự tạo việc cho mình: xem chú thích của placeNewOrder.
+    await placeNewOrder(page);
 
-    const phieu = page.locator("section.panel").filter({
+    const parcels = page.locator("section.panel").filter({
       has: page.getByRole("button", { name: "Đã bàn giao vận chuyển" }),
     });
 
@@ -330,7 +330,7 @@ test.describe("Trung tâm người bán", () => {
           ]);
           // `loading` còn true thì trang chỉ có chữ "Đang tải…".
           await expect(page.getByText("Đang tải…")).toHaveCount(0);
-          return phieu.count();
+          return parcels.count();
         },
         {
           message: "worker chưa tách đơn thực hiện sau khi đặt hàng",
@@ -349,37 +349,37 @@ test.describe("Trung tâm người bán", () => {
     //
     // Đồng thời KHẲNG ĐỊNH luôn quy tắc đó: đơn nào thiếu địa chỉ thì nút
     // phải khóa.
-    let dau = phieu.first();
-    let nut = dau.getByRole("button", { name: "Đã bàn giao vận chuyển" });
-    let timThay = false;
+    let parcel = parcels.first();
+    let button = parcel.getByRole("button", { name: "Đã bàn giao vận chuyển" });
+    let found = false;
 
-    const soPhieu = await phieu.count();
-    for (let i = 0; i < soPhieu; i++) {
-      const p = phieu.nth(i);
+    const parcelCount = await parcels.count();
+    for (let i = 0; i < parcelCount; i++) {
+      const p = parcels.nth(i);
       const b = p.getByRole("button", { name: "Đã bàn giao vận chuyển" });
       if (await b.isEnabled()) {
-        dau = p;
-        nut = b;
-        timThay = true;
+        parcel = p;
+        button = b;
+        found = true;
         break;
       }
       // Nút khóa thì PHẢI có lời nhắc nói vì sao.
       await expect(p.getByText(/địa chỉ/i)).toBeVisible();
     }
-    expect(timThay, "không có đơn nào bàn giao được").toBe(true);
+    expect(found, "không có đơn nào bàn giao được").toBe(true);
 
-    const maVanDon = `GHN${Date.now().toString().slice(-8)}`;
-    await dau.getByLabel("Đơn vị vận chuyển").fill("GHN");
-    await dau.getByLabel("Mã vận đơn").fill(maVanDon);
-    await nut.click();
+    const trackingNumber = `GHN${Date.now().toString().slice(-8)}`;
+    await parcel.getByLabel("Đơn vị vận chuyển").fill("GHN");
+    await parcel.getByLabel("Mã vận đơn").fill(trackingNumber);
+    await button.click();
 
     // Đơn rời khỏi hàng chờ và xuất hiện ở mục "Đã bàn giao", kèm mã.
     await expect(page.getByRole("heading", { name: "Đã bàn giao" })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText(maVanDon)).toBeVisible();
+    await expect(page.getByText(trackingNumber)).toBeVisible();
 
-    expect(loi.map((l) => l.mo_ta)).toEqual([]);
+    expect(failures.map((l) => l.description)).toEqual([]);
   });
 
   /**
@@ -390,16 +390,16 @@ test.describe("Trung tâm người bán", () => {
    * kiểm kê chỉ SỬA bản ghi đã có.
    */
   test("đăng bán sản phẩm mới kèm tồn kho ban đầu", async ({ page }) => {
-    const loi = watchApi(page);
-    await dangNhap(page);
+    const failures = watchApi(page);
+    await login(page);
     await page.goto("/offers");
 
-    const truoc = await page.locator("section.panel").count();
+    const before = await page.locator("section.panel").count();
 
     await page.getByRole("button", { name: "Đăng bán sản phẩm" }).click();
 
     // Mã SKU lấy từ chính danh mục: offer phải trỏ tới hàng CÓ THẬT.
-    const skuID = await laySkuBatKy(page);
+    const skuID = await pickAnySku(page);
     await page.getByLabel("Mã SKU").fill(skuID);
     await page.getByLabel("Giá bán (đ)").fill("259000");
     await page.getByLabel("Số lượng có sẵn").fill("7");
@@ -413,15 +413,15 @@ test.describe("Trung tâm người bán", () => {
     await expect
       .poll(
         async () => {
-          const sau = await page.locator("section.panel").count();
-          const coLoi = await page.getByText(/đã có offer|không đăng bán được/i).count();
-          return sau > truoc || coLoi > 0;
+          const after = await page.locator("section.panel").count();
+          const failed = await page.getByText(/đã có offer|không đăng bán được/i).count();
+          return after > before || failed > 0;
         },
         { message: "không thấy offer mới cũng không thấy lỗi", timeout: 10_000 },
       )
       .toBe(true);
 
-    expect(loi.map((l) => l.mo_ta)).toEqual([]);
+    expect(failures.map((l) => l.description)).toEqual([]);
   });
 
   /**
@@ -442,42 +442,42 @@ test.describe("Trung tâm người bán", () => {
    * bỏ qua đúng thứ cần kiểm: danh sách có tự cập nhật sau khi ghi không.
    */
   test("hết hàng hiện thành tín hiệu trên thẻ offer", async ({ page }) => {
-    const loi = watchApi(page);
+    const failures = watchApi(page);
 
-    await dangNhap(page);
+    await login(page);
     await page.goto("/offers");
     await expect(
       page.getByRole("heading", { name: "Hàng đang bán" }),
     ).toBeVisible({ timeout: 15_000 });
 
-    const the = page.locator("section.panel").filter({ hasText: /SKU sku_/ }).first();
-    await expect(the).toBeVisible({ timeout: 15_000 });
+    const card = page.locator("section.panel").filter({ hasText: /SKU sku_/ }).first();
+    await expect(card).toBeVisible({ timeout: 15_000 });
 
     // Đưa về 0 qua ô kiểm kê, rồi TRẢ LẠI ở cuối bài: bộ test này chạy
     // trên stack chung, để lại một offer hết hàng là bẫy cho bài sau.
-    await the.getByLabel("Số lượng đã đếm").fill("0");
-    await the.getByLabel("Lý do").fill("E2E kiem chung tin hieu het hang");
-    await the.getByRole("button", { name: "Cập nhật kho" }).click();
-    await expect(the.getByText(/Tồn kho hiện tại: 0/)).toBeVisible({
+    await card.getByLabel("Số lượng đã đếm").fill("0");
+    await card.getByLabel("Lý do").fill("E2E kiem chung tin hieu het hang");
+    await card.getByRole("button", { name: "Cập nhật kho" }).click();
+    await expect(card.getByText(/Tồn kho hiện tại: 0/)).toBeVisible({
       timeout: 15_000,
     });
 
     // Huy hiệu KHÔNG còn nói "Đang bán", và lời nhắc phải nêu việc cần làm.
-    await expect(the.getByText("Đang bán")).toBeHidden({ timeout: 15_000 });
-    await expect(the.getByText(/Khách KHÔNG mua được món này/)).toBeVisible();
+    await expect(card.getByText("Đang bán")).toBeHidden({ timeout: 15_000 });
+    await expect(card.getByText(/Khách KHÔNG mua được món này/)).toBeVisible();
 
     // Nhập hàng lại thì tín hiệu phải TẮT — nếu không, nó là nhãn dán
     // vĩnh viễn chứ không phải trạng thái.
-    await the.getByLabel("Số lượng đã đếm").fill("50");
-    await the.getByLabel("Lý do").fill("E2E tra lai ton kho sau kiem chung");
-    await the.getByRole("button", { name: "Cập nhật kho" }).click();
-    await expect(the.getByText(/Tồn kho hiện tại: 50/)).toBeVisible({
+    await card.getByLabel("Số lượng đã đếm").fill("50");
+    await card.getByLabel("Lý do").fill("E2E tra lai ton kho sau kiem chung");
+    await card.getByRole("button", { name: "Cập nhật kho" }).click();
+    await expect(card.getByText(/Tồn kho hiện tại: 50/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(the.getByText(/Khách KHÔNG mua được món này/)).toBeHidden({
+    await expect(card.getByText(/Khách KHÔNG mua được món này/)).toBeHidden({
       timeout: 15_000,
     });
 
-    expect(loi.map((l) => l.mo_ta)).toEqual([]);
+    expect(failures.map((l) => l.description)).toEqual([]);
   });
 });

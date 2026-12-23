@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { countItems } from "../apps/storefront/src/lib/shop";
 
-function gio(nhom: { items?: unknown[] }[]) {
-  return { cart: { groups: nhom } } as never;
+function cart(group: { items?: unknown[] }[]) {
+  return { cart: { groups: group } } as never;
 }
 
 /**
@@ -17,16 +17,16 @@ function gio(nhom: { items?: unknown[] }[]) {
  * "sửa cho đúng hơn" là đủ để nó biến mất.
  */
 test("đếm DÒNG, không cộng số lượng", () => {
-  const motDongBaCai = gio([{ items: [{ quantity: 3 }] }]);
-  expect(countItems(motDongBaCai)).toBe(1);
+  const oneLineOfThree = cart([{ items: [{ quantity: 3 }] }]);
+  expect(countItems(oneLineOfThree)).toBe(1);
 
-  const baDong = gio([{ items: [{}, {}, {}] }]);
-  expect(countItems(baDong)).toBe(3);
+  const threeLines = cart([{ items: [{}, {}, {}] }]);
+  expect(countItems(threeLines)).toBe(3);
 });
 
 test("cộng qua NHIỀU nhóm nhà bán", () => {
   // Đơn trộn hàng nhiều nhà bán là chuyện bình thường ở chợ.
-  expect(countItems(gio([{ items: [{}, {}] }, { items: [{}] }]))).toBe(3);
+  expect(countItems(cart([{ items: [{}, {}] }, { items: [{}] }]))).toBe(3);
 });
 
 /**
@@ -39,6 +39,6 @@ test("giỏ thiếu hoặc rỗng thì trả 0, không nổ", () => {
   expect(countItems(null)).toBe(0);
   expect(countItems({} as never)).toBe(0);
   expect(countItems({ cart: {} } as never)).toBe(0);
-  expect(countItems(gio([]))).toBe(0);
-  expect(countItems(gio([{}]))).toBe(0);
+  expect(countItems(cart([]))).toBe(0);
+  expect(countItems(cart([{}]))).toBe(0);
 });

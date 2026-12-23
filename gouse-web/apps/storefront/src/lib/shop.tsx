@@ -16,7 +16,7 @@ import {
 } from "@fc/api-client";
 import * as React from "react";
 
-import { ThuTuLuot } from "./request-sequence";
+import { RequestSequence } from "./request-sequence";
 
 /**
  * Trạng thái cửa hàng dùng chung: client gọi API và giỏ hàng.
@@ -100,20 +100,20 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   // chạy chậm; khách bấm "Thêm vào giỏ"; lời gọi thêm xong TRƯỚC; rồi
   // `getCart` cũ về sau và ghi đè bằng giỏ CHƯA có món vừa thêm.
   //
-  // Quy tắc nằm ở `ThuTuLuot` — logic thuần, kiểm được không cần dựng cây
+  // Quy tắc nằm ở `RequestSequence` — logic thuần, kiểm được không cần dựng cây
   // React.
-  const thuTu = React.useRef(new ThuTuLuot());
+  const requests = React.useRef(new RequestSequence());
 
   const run = React.useCallback(
     async (fn: () => Promise<Cart>) => {
-      const conMoiNhat = thuTu.current.batDau();
+      const isLatest = requests.current.start();
       setCartError(null);
       try {
-        const moi = await fn();
-        if (!conMoiNhat()) return;
-        setCart(moi);
+        const next = await fn();
+        if (!isLatest()) return;
+        setCart(next);
       } catch (e) {
-        if (!conMoiNhat()) return;
+        if (!isLatest()) return;
         // Lỗi giỏ hàng KHÔNG được làm trắng trang: khách vẫn duyệt hàng
         // được, và giỏ cũ trên màn hình vẫn đúng cho tới lần sửa sau.
         setCartError(

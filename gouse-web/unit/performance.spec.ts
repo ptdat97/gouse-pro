@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  chiSoGiaTri,
-  chiSoNguong,
-  chiSoNhan,
-  chiSoTone,
-  chiSoTrangThaiNhan,
+  metricValue,
+  metricThreshold,
+  metricLabel,
+  metricTone,
+  metricStatusLabel,
 } from "../apps/seller/src/lib/performance";
 
 /**
@@ -20,9 +20,9 @@ test("tỷ lệ hiện bằng PHẦN TRĂM, không phải số thô", () => {
    * người đọc không nhận ra — con số trông hoàn toàn hợp lệ, chỉ nhỏ hơn
    * sự thật một trăm lần.
    */
-  expect(chiSoGiaTri("cancellation_rate", 0.03)).toBe("3%");
-  expect(chiSoGiaTri("on_time_shipping_rate", 0.955)).toBe("95,5%");
-  expect(chiSoGiaTri("cancellation_rate", 0)).toBe("0%");
+  expect(metricValue("cancellation_rate", 0.03)).toBe("3%");
+  expect(metricValue("on_time_shipping_rate", 0.955)).toBe("95,5%");
+  expect(metricValue("cancellation_rate", 0)).toBe("0%");
 });
 
 test("ngưỡng phải nói RÕ HƯỚNG: ≤ hay ≥", () => {
@@ -31,8 +31,8 @@ test("ngưỡng phải nói RÕ HƯỚNG: ≤ hay ≥", () => {
    * hủy thì càng thấp càng tốt, với giao đúng hạn thì ngược lại. Hiện sai
    * hướng là nói với nhà bán rằng họ đang đạt trong khi họ đang vi phạm.
    */
-  expect(chiSoNguong("cancellation_rate", 0.03)).toBe("≤ 3%");
-  expect(chiSoNguong("on_time_shipping_rate", 0.95)).toBe("≥ 95%");
+  expect(metricThreshold("cancellation_rate", 0.03)).toBe("≤ 3%");
+  expect(metricThreshold("on_time_shipping_rate", 0.95)).toBe("≥ 95%");
 });
 
 test("chỉ số LẠ không bị đoán đơn vị và không thành ô trống", () => {
@@ -40,17 +40,17 @@ test("chỉ số LẠ không bị đoán đơn vị và không thành ô trống
    * Suy đơn vị từ hậu tố `_rate` chạy được hôm nay và hỏng im lặng vào
    * ngày có chỉ số đầu tiên không phải tỷ lệ. Chỉ số lạ phải LỘ RA.
    */
-  expect(chiSoNhan("chi_so_moi_toanh")).toBe("chi_so_moi_toanh");
-  expect(chiSoGiaTri("chi_so_moi_toanh", 42)).toBe("42");
-  expect(chiSoNguong("chi_so_moi_toanh", 42)).toBe("ngưỡng 42");
-  expect(chiSoNhan(undefined)).toBe("—");
-  expect(chiSoGiaTri("cancellation_rate", undefined)).toBe("—");
+  expect(metricLabel("chi_so_moi_toanh")).toBe("chi_so_moi_toanh");
+  expect(metricValue("chi_so_moi_toanh", 42)).toBe("42");
+  expect(metricThreshold("chi_so_moi_toanh", 42)).toBe("ngưỡng 42");
+  expect(metricLabel(undefined)).toBe("—");
+  expect(metricValue("cancellation_rate", undefined)).toBe("—");
 });
 
 test("mọi chỉ số backend có thể trả đều có nhãn tiếng Việt", () => {
   // Bốn cái cuối chỉ xuất hiện trong `not_measured`, nhưng vẫn hiện ra
   // màn hình — mã thô `buy_box_win_rate` là bắt nhà bán tự đoán.
-  for (const ten of [
+  for (const name of [
     "cancellation_rate",
     "on_time_shipping_rate",
     "return_rate_description",
@@ -58,16 +58,16 @@ test("mọi chỉ số backend có thể trả đều có nhãn tiếng Việt",
     "inventory_accuracy",
     "buy_box_win_rate",
   ]) {
-    expect(chiSoNhan(ten), `mã ${ten} chưa có nhãn`).not.toBe(ten);
+    expect(metricLabel(name), `mã ${name} chưa có nhãn`).not.toBe(name);
   }
 });
 
 test("CRITICAL là cảnh báo, không phải lời chê", () => {
   // Chữ này đi kèm hậu quả thật (mất ô mua, bị tạm ngưng), nên nó phải
   // nghe như một ngưỡng bị vượt chứ không như một điểm số kém.
-  expect(chiSoTrangThaiNhan("CRITICAL")).toContain("ngưỡng");
-  expect(chiSoTrangThaiNhan("CRITICAL").toLowerCase()).not.toContain("kém");
-  expect(chiSoTone("CRITICAL")).toBe("danger");
-  expect(chiSoTone("GOOD")).toBe("success");
-  expect(chiSoTone("WARNING")).toBe("warning");
+  expect(metricStatusLabel("CRITICAL")).toContain("ngưỡng");
+  expect(metricStatusLabel("CRITICAL").toLowerCase()).not.toContain("kém");
+  expect(metricTone("CRITICAL")).toBe("danger");
+  expect(metricTone("GOOD")).toBe("success");
+  expect(metricTone("WARNING")).toBe("warning");
 });

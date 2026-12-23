@@ -2,7 +2,7 @@
 
 import {
   getProduct,
-  guiSuKien,
+  sendEvents,
   isApiError,
   listProductOffers,
   listSellersByIds,
@@ -14,7 +14,7 @@ import { Alert, Button, Input } from "@fc/ui";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-import { chonBanDau, doiMau, gomTheoMau } from "@/lib/variant-selection";
+import { pickInitial, switchColor, groupByColor } from "@/lib/variant-selection";
 import { money } from "@/lib/format";
 import { useShop } from "@/lib/shop";
 
@@ -62,7 +62,7 @@ export default function ProductPage({
   const [sellers, setSellers] = React.useState<Record<string, SellerRef>>({});
 
   const [skuID, setSkuID] = React.useState<string | null>(null);
-  const [mauDangChon, setMauDangChon] = React.useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = React.useState<string | null>(null);
   const [offerID, setOfferID] = React.useState<string | null>(null);
 
   const [quantity, setQuantity] = React.useState(1);
@@ -83,10 +83,10 @@ export default function ProductPage({
         setProduct(p);
         setOffers(list);
 
-        const banDau = chonBanDau(gomTheoMau(p.variants, list));
-        if (banDau) {
-          setMauDangChon(banDau.mau);
-          setSkuID(banDau.skuId);
+        const initial = pickInitial(groupByColor(p.variants, list));
+        if (initial) {
+          setSelectedColor(initial.color);
+          setSkuID(initial.skuId);
         }
 
         // Tên nhà bán tra SAU, không nằm trong Promise.all: giá và nút mua
@@ -94,7 +94,7 @@ export default function ProductPage({
         const ids = [...new Set(list.map((x) => x.seller_id))];
         const found = await listSellersByIds(api, ids);
         if (cancelled) return;
-        setSellers(Object.fromEntries(found.map((sl) => [sl.id, sl])));
+        setSellers(Object.fromEntries(found.map((seller) => [seller.id, seller])));
 
         // GHI NHẬN LƯỢT XEM — nửa TRÊN của phễu chuyển đổi.
         //
@@ -104,7 +104,7 @@ export default function ProductPage({
         //
         // Gửi SAU khi sản phẩm đã hiện, và không `await` chặn gì: đo đạc
         // không được làm chậm thứ khách tới để xem. Hỏng thì im lặng.
-        void guiSuKien(api, [
+        void sendEvents(api, [
           {
             name: "product_view",
             subject_type: "PRODUCT",
@@ -122,49 +122,49 @@ export default function ProductPage({
     };
   }, [api, productId]);
 
-  const mauList = React.useMemo(
-    () => gomTheoMau(product?.variants, offers),
+  const colorOptions = React.useMemo(
+    () => groupByColor(product?.variants, offers),
     [product, offers],
   );
 
-  const mau = mauList.find((m) => m.mau === mauDangChon) ?? mauList[0];
-  const sizeDangChon =
-    mau?.sizes.find((s) => s.skuId === skuID)?.size ?? null;
+  const color = colorOptions.find((m) => m.color === selectedColor) ?? colorOptions[0];
+  const selectedSize =
+    color?.sizes.find((s) => s.skuId === skuID)?.size ?? null;
 
   // Offer của ĐÚNG món hàng đang chọn. Đây là điều làm nhãn "Đề xuất" có
   // nghĩa trở lại: trong phạm vi một SKU, buy box chỉ có một người thắng.
-  const offerCuaSku = React.useMemo(
+  const skuOffers = React.useMemo(
     () => offers.filter((o) => o.sku_id === skuID),
     [offers, skuID],
   );
 
   // Chọn sẵn offer thắng buy box mỗi khi món hàng đổi.
   React.useEffect(() => {
-    const banDuoc = offerCuaSku.filter((o) => o.is_sellable);
+    const sellable = skuOffers.filter((o) => o.is_sellable);
     const best =
-      banDuoc.find((o) => o.is_buy_box) ?? banDuoc[0] ?? offerCuaSku[0];
+      sellable.find((o) => o.is_buy_box) ?? sellable[0] ?? skuOffers[0];
     setOfferID(best?.id ?? null);
-  }, [offerCuaSku]);
+  }, [skuOffers]);
 
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!product) return <p className="muted">Đang tải…</p>;
 
   const p = product;
-  const chosen = offerCuaSku.find((o) => o.id === offerID);
+  const chosen = skuOffers.find((o) => o.id === offerID);
   const canBuy = chosen?.is_sellable === true;
 
   // Ảnh theo MÀU đang chọn. Khách chọn màu xanh phải thấy áo xanh — ảnh
   // sai màu là một nguyên nhân hoàn hàng.
-  const anhSanPham = [...(p.images ?? [])].sort(
+  const productImage = [...(p.images ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   )[0]?.url;
-  const anh = mau?.anh ?? anhSanPham;
+  const image = color?.image ?? productImage;
 
-  function chonMau(ten: string) {
-    const moi = mauList.find((m) => m.mau === ten);
-    if (!moi) return;
-    setMauDangChon(ten);
-    setSkuID(doiMau(moi, sizeDangChon));
+  function selectColor(name: string) {
+    const next = colorOptions.find((m) => m.color === name);
+    if (!next) return;
+    setSelectedColor(name);
+    setSkuID(switchColor(next, selectedSize));
   }
 
   async function onAdd() {
@@ -184,35 +184,35 @@ export default function ProductPage({
   return (
     <div className="product">
       <div className="product__media">
-        {anh ? <img src={anh} alt={p.name} /> : null}
+        {image ? <img src={image} alt={p.name} /> : null}
       </div>
 
       <div>
         <h1>{p.name}</h1>
         {p.description ? <p className="muted">{p.description}</p> : null}
 
-        {mauList.length === 0 ? (
+        {colorOptions.length === 0 ? (
           <Alert tone="warning">Sản phẩm này chưa có phiên bản nào để bán.</Alert>
         ) : (
           <>
-            <ChonMau
-              mauList={mauList}
-              dangChon={mau?.mau ?? null}
-              onChon={chonMau}
+            <ColorPicker
+              colorOptions={colorOptions}
+              selected={color?.color ?? null}
+              onSelect={selectColor}
             />
-            <ChonSize
-              mau={mau}
-              skuDangChon={skuID}
-              onChon={setSkuID}
+            <SizePicker
+              color={color}
+              selectedSku={skuID}
+              onSelect={setSkuID}
             />
           </>
         )}
 
-        <ChonNhaBan
-          offers={offerCuaSku}
+        <SellerPicker
+          offers={skuOffers}
           sellers={sellers}
-          dangChon={offerID}
-          onChon={setOfferID}
+          selected={offerID}
+          onSelect={setOfferID}
         />
 
         <div className="line__qty">
@@ -232,7 +232,7 @@ export default function ProductPage({
           </Button>
         </div>
 
-        {mauList.length > 0 && offerCuaSku.length === 0 && (
+        {colorOptions.length > 0 && skuOffers.length === 0 && (
           <p className="muted">
             Chưa có nhà bán nào chào bán phiên bản này.
           </p>
@@ -248,40 +248,40 @@ export default function ProductPage({
 }
 
 /**
- * ChonMau — bước 1.
+ * ColorPicker — bước 1.
  *
  * Màu hết sạch hàng vẫn hiện, chỉ mờ đi và ghi rõ. Bấm vào vẫn được: khách
  * có quyền xem ảnh màu đó rồi tự quyết định chờ hay đổi màu. Chặn hẳn là
  * giấu thông tin chứ không bảo vệ ai.
  */
-function ChonMau({
-  mauList,
-  dangChon,
-  onChon,
+function ColorPicker({
+  colorOptions,
+  selected,
+  onSelect,
 }: {
-  mauList: ReturnType<typeof gomTheoMau>;
-  dangChon: string | null;
-  onChon: (mau: string) => void;
+  colorOptions: ReturnType<typeof groupByColor>;
+  selected: string | null;
+  onSelect: (color: string) => void;
 }) {
-  if (mauList.length <= 1) return null;
+  if (colorOptions.length <= 1) return null;
 
   return (
     <section className="chon">
       <h2 className="chon__nhan">Màu</h2>
       <div role="radiogroup" aria-label="Màu">
-        {mauList.map((m) => (
+        {colorOptions.map((m) => (
           <button
-            key={m.mau}
+            key={m.color}
             type="button"
             role="radio"
-            aria-checked={m.mau === dangChon}
-            className={`chip${m.mau === dangChon ? " chip--chon" : ""}${
-              m.coHang ? "" : " chip--het"
+            aria-checked={m.color === selected}
+            className={`chip${m.color === selected ? " chip--chon" : ""}${
+              m.inStock ? "" : " chip--het"
             }`}
-            onClick={() => onChon(m.mau)}
+            onClick={() => onSelect(m.color)}
           >
-            {m.mau}
-            {!m.coHang && <span className="chip__ghi"> · hết hàng</span>}
+            {m.color}
+            {!m.inStock && <span className="chip__ghi"> · hết hàng</span>}
           </button>
         ))}
       </div>
@@ -290,7 +290,7 @@ function ChonMau({
 }
 
 /**
- * ChonSize — bước 2.
+ * SizePicker — bước 2.
  *
  * Size hết hàng bị VÔ HIỆU HÓA chứ không ẩn, và khác với màu: chọn một
  * size không mua được thì phần dưới trống rỗng, không nói thêm được gì.
@@ -299,33 +299,33 @@ function ChonMau({
  * Ẩn size hết hàng là sai lầm phổ biến và tốn kém: khách kết luận thương
  * hiệu không làm size của họ và rời đi, thay vì biết là tạm hết.
  */
-function ChonSize({
-  mau,
-  skuDangChon,
-  onChon,
+function SizePicker({
+  color,
+  selectedSku,
+  onSelect,
 }: {
-  mau: ReturnType<typeof gomTheoMau>[number] | undefined;
-  skuDangChon: string | null;
-  onChon: (skuId: string) => void;
+  color: ReturnType<typeof groupByColor>[number] | undefined;
+  selectedSku: string | null;
+  onSelect: (skuId: string) => void;
 }) {
-  if (!mau || mau.sizes.length === 0) return null;
+  if (!color || color.sizes.length === 0) return null;
 
   return (
     <section className="chon">
       <h2 className="chon__nhan">Size</h2>
       <div role="radiogroup" aria-label="Size">
-        {mau.sizes.map((s) => (
+        {color.sizes.map((s) => (
           <button
             key={s.skuId}
             type="button"
             role="radio"
-            aria-checked={s.skuId === skuDangChon}
-            disabled={!s.coHang}
-            title={s.coHang ? undefined : "Tạm hết hàng"}
-            className={`chip${s.skuId === skuDangChon ? " chip--chon" : ""}${
-              s.coHang ? "" : " chip--het"
+            aria-checked={s.skuId === selectedSku}
+            disabled={!s.inStock}
+            title={s.inStock ? undefined : "Tạm hết hàng"}
+            className={`chip${s.skuId === selectedSku ? " chip--chon" : ""}${
+              s.inStock ? "" : " chip--het"
             }`}
-            onClick={() => onChon(s.skuId)}
+            onClick={() => onSelect(s.skuId)}
           >
             {s.size}
           </button>
@@ -336,7 +336,7 @@ function ChonSize({
 }
 
 /**
- * ChonNhaBan — bước 3.
+ * SellerPicker — bước 3.
  *
  * Chỉ hiện offer của ĐÚNG món hàng đã chọn ở hai bước trên. Nhờ vậy nhãn
  * "Đề xuất" có nghĩa trở lại: buy box tính theo từng SKU, nên trong phạm
@@ -346,16 +346,16 @@ function ChonSize({
  * món này, chỉ là đang hết — đó là thông tin để quyết định chờ hay mua của
  * người khác.
  */
-function ChonNhaBan({
+function SellerPicker({
   offers,
   sellers,
-  dangChon,
-  onChon,
+  selected,
+  onSelect,
 }: {
   offers: Offer[];
   sellers: Record<string, SellerRef>;
-  dangChon: string | null;
-  onChon: (offerId: string) => void;
+  selected: string | null;
+  onSelect: (offerId: string) => void;
 }) {
   if (offers.length === 0) return null;
 
@@ -366,7 +366,7 @@ function ChonNhaBan({
         {offers.map((o) => (
           <label
             key={o.id}
-            className={`offer${o.id === dangChon ? " offer--selected" : ""}${
+            className={`offer${o.id === selected ? " offer--selected" : ""}${
               o.is_sellable ? "" : " offer--het"
             }`}
           >
@@ -376,8 +376,8 @@ function ChonNhaBan({
                   type="radio"
                   name="offer"
                   value={o.id}
-                  checked={o.id === dangChon}
-                  onChange={() => onChon(o.id)}
+                  checked={o.id === selected}
+                  onChange={() => onSelect(o.id)}
                 />{" "}
                 <strong>{money(o.price)}</strong>
                 {o.is_buy_box && o.is_sellable && " · Đề xuất"}

@@ -16,7 +16,7 @@ import { watchApi } from "./network-errors";
  * không có đường đi tiếp. Test cũ dừng ở giỏ hàng nên không thấy.
  */
 test("khách vãng lai đặt được đơn, từ trang chủ tới mã đơn", async ({ page }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/");
   await page.locator("a.card__link").first().click();
@@ -49,13 +49,13 @@ test("khách vãng lai đặt được đơn, từ trang chủ tới mã đơn",
   await page.getByRole("button", { name: "Lưu địa chỉ" }).click();
 
   // Phí vận chuyển chỉ tính được SAU khi có địa chỉ.
-  const hinhThuc = page.getByLabel("Hình thức");
-  await expect(hinhThuc).toBeEnabled();
-  await hinhThuc.selectOption("STANDARD");
+  const method = page.getByLabel("Hình thức");
+  await expect(method).toBeEnabled();
+  await method.selectOption("STANDARD");
 
-  const datHang = page.getByRole("button", { name: "Đặt hàng" });
-  await expect(datHang).toBeEnabled({ timeout: 10_000 });
-  await datHang.click();
+  const placeOrder = page.getByRole("button", { name: "Đặt hàng" });
+  await expect(placeOrder).toBeEnabled({ timeout: 10_000 });
+  await placeOrder.click();
 
   // Tới trang chi tiết đơn — và trang đó phải ĐỌC ĐƯỢC đơn vừa tạo.
   //
@@ -66,7 +66,7 @@ test("khách vãng lai đặt được đơn, từ trang chủ tới mã đơn",
   await expect(page.getByText(/FC-\d{4}-\d{2}-\d+/).first()).toBeVisible();
   await expect(page.getByText("Không tìm thấy đơn hàng")).toHaveCount(0);
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });
 
 /**
@@ -84,7 +84,7 @@ test("khách vãng lai đặt được đơn, từ trang chủ tới mã đơn",
 test("khách đã đăng nhập đặt được đơn, không phải nhập lại liên hệ", async ({
   page,
 }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/dang-nhap");
   await page.getByLabel("Email").fill("khach@gouse.test");
@@ -118,9 +118,9 @@ test("khách đã đăng nhập đặt được đơn, không phải nhập lạ
 
   await page.getByLabel("Hình thức").selectOption("STANDARD");
 
-  const datHang = page.getByRole("button", { name: "Đặt hàng" });
-  await expect(datHang).toBeEnabled({ timeout: 10_000 });
-  await datHang.click();
+  const placeOrder = page.getByRole("button", { name: "Đặt hàng" });
+  await expect(placeOrder).toBeEnabled({ timeout: 10_000 });
+  await placeOrder.click();
 
   await page.waitForURL("**/orders/**", { timeout: 15_000 });
 
@@ -129,7 +129,7 @@ test("khách đã đăng nhập đặt được đơn, không phải nhập lạ
   await expect(page.getByText(/FC-\d{4}-\d{2}-\d+/).first()).toBeVisible();
   await expect(page.getByText("Không tìm thấy đơn hàng")).toHaveCount(0);
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });
 
 /**
@@ -149,12 +149,12 @@ test("khách đã đăng nhập đặt được đơn, không phải nhập lạ
 test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiện", async ({
   page,
 }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
   const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
   // Thêm vào giỏ một món của MỖI nhà bán, qua giao diện.
-  const ds = await page.request.get(`${api}/api/v1/products?limit=10`);
-  const products = (await ds.json()).data ?? [];
+  const productList = await page.request.get(`${api}/api/v1/products?limit=10`);
+  const products = (await productList.json()).data ?? [];
   expect(products.length, "cần ít nhất hai sản phẩm").toBeGreaterThanOrEqual(2);
 
   // Gom ĐÚNG MỘT món của mỗi nhà bán, dừng khi đủ hai.
@@ -168,15 +168,15 @@ test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiệ
   //
   // Bỏ qua thì bỏ qua, nhưng phải GHI LẠI vì sao: nếu cuối cùng không đủ
   // hai nhà bán, thông báo lỗi phải nói được nó đã thử những gì.
-  const nhaBanDaThay = new Map<string, string>();
-  const boQua: string[] = [];
+  const seenSellers = new Map<string, string>();
+  const skipped: string[] = [];
 
-  const nhom = page.getByRole("radiogroup", { name: "Nhà bán" });
-  const chuaAiBan = page.getByText("Chưa có nhà bán nào chào bán");
-  const chuaCoBienThe = page.getByText("chưa có phiên bản nào để bán");
+  const group = page.getByRole("radiogroup", { name: "Nhà bán" });
+  const noSeller = page.getByText("Chưa có nhà bán nào chào bán");
+  const noVariant = page.getByText("chưa có phiên bản nào để bán");
 
   for (const p of products) {
-    if (nhaBanDaThay.size >= 2) break;
+    if (seenSellers.size >= 2) break;
     await page.goto(`/products/${p.id}`);
 
     // CHỜ trang đi tới MỘT trong ba kết luận.
@@ -184,11 +184,11 @@ test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiệ
     // Danh sách nhà bán được tra bằng lời gọi RIÊNG sau khi hiện sản
     // phẩm, nên kiểm ngay sau `goto` là kiểm một trang chưa có gì — và
     // bài test sẽ bỏ qua sản phẩm một cách im lặng.
-    await expect(nhom.or(chuaAiBan).or(chuaCoBienThe)).toBeVisible({
+    await expect(group.or(noSeller).or(noVariant)).toBeVisible({
       timeout: 10_000,
     });
-    if (!(await nhom.isVisible())) {
-      boQua.push(`${p.name}: chưa có nhà bán nào chào bán`);
+    if (!(await group.isVisible())) {
+      skipped.push(`${p.name}: chưa có nhà bán nào chào bán`);
       continue;
     }
 
@@ -197,33 +197,33 @@ test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiệ
     // Một offer có ba dòng cùng lớp `.offer__seller`: tình trạng hàng
     // ("Hàng mới"), TÊN nhà bán, và tình trạng kho. Lấy `.first()` sẽ
     // trúng dòng đầu và gom nhầm "Hàng mới" thành tên nhà bán.
-    const oDau = page.locator(".offer").first();
-    const ten = (await oDau.locator(".offer__seller").nth(1).innerText())
+    const firstOffer = page.locator(".offer").first();
+    const name = (await firstOffer.locator(".offer__seller").nth(1).innerText())
       .split("·")[0]!
       .trim();
 
-    if (nhaBanDaThay.has(ten)) {
-      boQua.push(`${p.name}: cùng nhà bán ${ten}, đã có rồi`);
+    if (seenSellers.has(name)) {
+      skipped.push(`${p.name}: cùng nhà bán ${name}, đã có rồi`);
       continue;
     }
 
-    await oDau.locator('input[name="offer"]').check();
+    await firstOffer.locator('input[name="offer"]').check();
     await page.getByRole("button", { name: "Thêm vào giỏ" }).click();
     await page.waitForURL("**/cart");
-    nhaBanDaThay.set(ten, p.name);
+    seenSellers.set(name, p.name);
   }
 
   expect(
-    nhaBanDaThay.size,
+    seenSellers.size,
     `cần hàng của HAI nhà bán khác nhau; mới gom được ` +
-      `${[...nhaBanDaThay.keys()].join(", ") || "(không có)"}. ` +
-      `Đã bỏ qua: ${boQua.join(" · ") || "(không có)"}`,
+      `${[...seenSellers.keys()].join(", ") || "(không có)"}. ` +
+      `Đã bỏ qua: ${skipped.join(" · ") || "(không có)"}`,
   ).toBeGreaterThanOrEqual(2);
 
   // Giỏ NHÓM THEO NHÀ BÁN: khách phải thấy hàng đến từ đâu.
   await page.goto("/cart");
-  const nhomGio = page.locator(".group");
-  await expect(nhomGio).toHaveCount(2);
+  const cartGroups = page.locator(".group");
+  await expect(cartGroups).toHaveCount(2);
 
   await page.getByRole("button", { name: "Tiến hành thanh toán" }).click();
   await page.waitForURL("**/checkout");
@@ -241,9 +241,9 @@ test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiệ
   await page.getByRole("button", { name: "Lưu địa chỉ" }).click();
 
   await page.getByLabel("Hình thức").selectOption("STANDARD");
-  const datHang = page.getByRole("button", { name: "Đặt hàng" });
-  await expect(datHang).toBeEnabled({ timeout: 10_000 });
-  await datHang.click();
+  const placeOrder = page.getByRole("button", { name: "Đặt hàng" });
+  await expect(placeOrder).toBeEnabled({ timeout: 10_000 });
+  await placeOrder.click();
 
   await page.waitForURL("**/orders/**", { timeout: 15_000 });
   await expect(page.getByText(/FC-\d{4}-\d{2}-\d+/).first()).toBeVisible();
@@ -270,5 +270,5 @@ test("đơn trộn hàng của hai nhà bán tách thành hai đơn thực hiệ
     page.getByText("Đơn chưa được tách thành gói giao"),
   ).toHaveCount(0);
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });

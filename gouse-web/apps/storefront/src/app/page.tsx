@@ -5,7 +5,7 @@ import {
   listBuyBoxPrices,
   listProducts,
   type BuyBoxPrice,
-  type NhomMau,
+  type ColorFamily,
   type ProductList,
 } from "@fc/api-client";
 import { Alert } from "@fc/ui";
@@ -13,9 +13,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 
-import { BoLocMau } from "@/components/color-filter";
+import { ColorFilter } from "@/components/color-filter";
 import { money } from "@/lib/format";
-import { docMauTuURL, NHOM_MAU } from "@/lib/color";
+import { parseColorsFromURL, COLOR_FAMILIES } from "@/lib/color";
 import { useShop } from "@/lib/shop";
 
 /**
@@ -56,30 +56,30 @@ import { useShop } from "@/lib/shop";
 export default function HomePage() {
   return (
     <React.Suspense fallback={<p className="muted">Đang tải…</p>}>
-      <DanhMuc />
+      <Catalog />
     </React.Suspense>
   );
 }
 
-function DanhMuc() {
+function Catalog() {
   const { api } = useShop();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [data, setData] = React.useState<ProductList | null>(null);
 
-  const mau = React.useMemo(
-    () => docMauTuURL(searchParams.get("color")),
+  const colors = React.useMemo(
+    () => parseColorsFromURL(searchParams.get("color")),
     [searchParams],
   );
 
-  // Ghép lại thành chuỗi để làm dependency: `mau` là mảng mới mỗi lần
+  // Ghép lại thành chuỗi để làm dependency: `colors` là mảng mới mỗi lần
   // render, nên dùng thẳng nó sẽ gọi lại API vô hạn.
-  const khoaMau = mau.join(",");
+  const colorKey = colors.join(",");
 
-  function doiMau(moi: NhomMau[]) {
+  function changeColors(next: ColorFamily[]) {
     const q = new URLSearchParams(searchParams.toString());
-    if (moi.length > 0) q.set("color", moi.join(","));
+    if (next.length > 0) q.set("color", next.join(","));
     else q.delete("color");
 
     // `replace` chứ không `push`: bật tắt năm màu liên tiếp sẽ nhồi năm
@@ -95,7 +95,7 @@ function DanhMuc() {
   // Một lượt gọi cho cả danh sách, và gọi SAU khi đã hiện sản phẩm — tên
   // và ảnh không phải chờ giá. Sản phẩm không có offer bán được thì vắng
   // mặt ở đây, và thẻ hiện dấu gạch thay vì một con số sai.
-  const [gia, setGia] = React.useState<Record<string, BuyBoxPrice>>({});
+  const [buyBoxPrices, setBuyBoxPrices] = React.useState<Record<string, BuyBoxPrice>>({});
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -104,7 +104,7 @@ function DanhMuc() {
       try {
         const res = await listProducts(api, {
           limit: 24,
-          color: khoaMau === "" ? [] : (khoaMau.split(",") as NhomMau[]),
+          color: colorKey === "" ? [] : (colorKey.split(",") as ColorFamily[]),
         });
         if (cancelled) return;
         setData(res);
@@ -112,7 +112,7 @@ function DanhMuc() {
         const ids = (res.data ?? []).map((p) => p.id);
         const prices = await listBuyBoxPrices(api, ids);
         if (cancelled) return;
-        setGia(Object.fromEntries(prices.map((x) => [x.product_id, x])));
+        setBuyBoxPrices(Object.fromEntries(prices.map((x) => [x.product_id, x])));
       } catch (e) {
         if (!cancelled) {
           setError(isApiError(e) ? e.message : "Không tải được danh sách sản phẩm");
@@ -122,7 +122,7 @@ function DanhMuc() {
     return () => {
       cancelled = true;
     };
-  }, [api, khoaMau]);
+  }, [api, colorKey]);
 
   if (error) return <Alert tone="danger">{error}</Alert>;
 
@@ -132,7 +132,7 @@ function DanhMuc() {
     <div>
       <h1>Sản phẩm</h1>
 
-      <BoLocMau dangChon={mau} onDoi={doiMau} />
+      <ColorFilter selected={colors} onChange={changeColors} />
 
       {/*
         Trạng thái rỗng phải nói ĐÚNG lý do.
@@ -144,11 +144,11 @@ function DanhMuc() {
 
       {data && products.length === 0 && (
         <p className="muted">
-          {mau.length > 0 ? (
+          {colors.length > 0 ? (
             <>
               Không có sản phẩm nào màu{" "}
-              <strong>{mau.map((m) => NHOM_MAU[m].nhan).join(", ")}</strong>.{" "}
-              <button type="button" className="lien-ket" onClick={() => doiMau([])}>
+              <strong>{colors.map((m) => COLOR_FAMILIES[m].label).join(", ")}</strong>.{" "}
+              <button type="button" className="lien-ket" onClick={() => changeColors([])}>
                 Bỏ lọc màu
               </button>
             </>
@@ -177,10 +177,10 @@ function DanhMuc() {
                 <p className="card__brand">{p.brand?.name}</p>
                 <h2 className="card__name">{p.name}</h2>
                 <p className="card__price">
-                  {gia[p.id] ? money(gia[p.id]!.price_from) : "—"}
-                  {gia[p.id]?.compare_at_price && (
+                  {buyBoxPrices[p.id] ? money(buyBoxPrices[p.id]!.price_from) : "—"}
+                  {buyBoxPrices[p.id]?.compare_at_price && (
                     <span className="card__compare">
-                      {money(gia[p.id]!.compare_at_price)}
+                      {money(buyBoxPrices[p.id]!.compare_at_price)}
                     </span>
                   )}
                 </p>

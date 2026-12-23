@@ -11,9 +11,9 @@ const API = "localhost:8080";
  * dùng là khách vãng lai và đi tiếp. Khách vãng lai MUA ĐƯỢC HÀNG nên đây
  * là trạng thái bình thường, không phải hỏng.
  */
-const DO_PHIEN = ["/api/v1/me", "/api/v1/auth/refresh", "/api/v1/admin/me"];
+const SESSION_PROBES = ["/api/v1/me", "/api/v1/auth/refresh", "/api/v1/admin/me"];
 
-export type Loi = { mo_ta: string };
+export type ApiFailure = { description: string };
 
 /**
  * watchApi theo dõi mọi lời gọi tới API và ghi lại thứ THẬT SỰ hỏng.
@@ -37,13 +37,13 @@ export type Loi = { mo_ta: string };
  * hợp lệ (chưa đăng nhập, không tìm thấy). Test nào cần khẳng định về 4xx
  * thì khẳng định thẳng vào lời gọi đó.
  */
-export function watchApi(page: Page): Loi[] {
-  const loi: Loi[] = [];
+export function watchApi(page: Page): ApiFailure[] {
+  const failures: ApiFailure[] = [];
 
   page.on("requestfailed", (r) => {
     if (!r.url().includes(API)) return;
-    loi.push({
-      mo_ta:
+    failures.push({
+      description:
         `lời gọi API hỏng ở tầng mạng (dấu hiệu điển hình của CORS): ` +
         `${r.method()} ${r.url()} — ${r.failure()?.errorText}`,
     });
@@ -52,14 +52,14 @@ export function watchApi(page: Page): Loi[] {
   page.on("response", (r) => {
     if (!r.url().includes(API)) return;
     if (r.status() >= 500) {
-      loi.push({ mo_ta: `${r.status()} ${r.request().method()} ${r.url()}` });
+      failures.push({ description: `${r.status()} ${r.request().method()} ${r.url()}` });
     }
   });
 
-  return loi;
+  return failures;
 }
 
 /** guestOk lọc bỏ 401 của đường dò phiên. */
-export function laDoPhien(url: string): boolean {
-  return DO_PHIEN.some((p) => url.includes(p));
+export function isSessionProbe(url: string): boolean {
+  return SESSION_PROBES.some((p) => url.includes(p));
 }

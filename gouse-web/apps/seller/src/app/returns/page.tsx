@@ -76,10 +76,10 @@ function Returns() {
   //
   // Yêu cầu đã xong vẫn hiện: nhà bán cần tra lại khi khách hỏi "tiền của
   // tôi đâu", và một danh sách chỉ có việc chưa làm không trả lời được.
-  const canLam = rows.filter((r) =>
+  const actionable = rows.filter((r) =>
     ["REQUESTED", "APPROVED", "RECEIVED"].includes(r.status ?? ""),
   );
-  const xong = rows.filter(
+  const finished = rows.filter(
     (r) => !["REQUESTED", "APPROVED", "RECEIVED"].includes(r.status ?? ""),
   );
 
@@ -90,14 +90,14 @@ function Returns() {
 
       {rows.length === 0 && <p className="muted">Chưa có yêu cầu trả hàng nào.</p>}
 
-      {canLam.map((r) => (
+      {actionable.map((r) => (
         <ReturnCard key={r.id} r={r} onDone={load} />
       ))}
 
-      {xong.length > 0 && (
+      {finished.length > 0 && (
         <>
           <h2>Đã xử lý</h2>
-          {xong.map((r) => (
+          {finished.map((r) => (
             <ReturnCard key={r.id} r={r} onDone={load} />
           ))}
         </>
@@ -113,11 +113,11 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
   const [rejecting, setRejecting] = React.useState(false);
   const [reason, setReason] = React.useState("");
 
-  async function chay(lam: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
-      await lam();
+      await action();
       onDone();
     } catch (e) {
       setError(isApiError(e) ? e.message : "Không thực hiện được");
@@ -167,7 +167,7 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
       {/* Chờ duyệt: hai lựa chọn, và chúng KHÔNG cân nhau. */}
       {r.status === "REQUESTED" && !rejecting && (
         <p>
-          <Button disabled={busy} onClick={() => void chay(() => approveReturn(api, r.id!))}>
+          <Button disabled={busy} onClick={() => void run(() => approveReturn(api, r.id!))}>
             Duyệt
           </Button>{" "}
           <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>
@@ -185,7 +185,7 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void chay(() => rejectReturn(api, r.id!, reason.trim()));
+            void run(() => rejectReturn(api, r.id!, reason.trim()));
           }}
         >
           <Field label="Lý do từ chối (khách sẽ đọc được)" htmlFor={`tuchoi-${r.id}`}>
@@ -217,7 +217,7 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
       {/* Đã duyệt: chỉ bấm khi hàng ĐÃ về tới nơi — đây là bước đi tiền. */}
       {r.status === "APPROVED" && (
         <p>
-          <Button disabled={busy} onClick={() => void chay(() => receiveReturn(api, r.id!))}>
+          <Button disabled={busy} onClick={() => void run(() => receiveReturn(api, r.id!))}>
             Đã nhận được hàng — hoàn tiền
           </Button>
           <span className="muted">
@@ -228,7 +228,7 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
       )}
 
       {(r.status === "RECEIVED" || r.status === "REFUNDED") && (
-        <Inspect r={r} busy={busy} onRun={chay} />
+        <Inspect r={r} busy={busy} onRun={run} />
       )}
     </section>
   );
@@ -251,16 +251,16 @@ function Inspect({
 }: {
   r: Return;
   busy: boolean;
-  onRun: (lam: () => Promise<unknown>) => void;
+  onRun: (action: () => Promise<unknown>) => void;
 }) {
   const { api } = useSession();
   const items = r.items ?? [];
-  const daKiem = items.every((i) => i.inspection);
+  const inspected = items.every((i) => i.inspection);
 
-  const [ketQua, setKetQua] = React.useState<Record<string, boolean>>({});
-  const [ghiChu, setGhiChu] = React.useState<Record<string, string>>({});
+  const [results, setResults] = React.useState<Record<string, boolean>>({});
+  const [notes, setNotes] = React.useState<Record<string, string>>({});
 
-  if (daKiem) {
+  if (inspected) {
     return (
       <p className="muted">
         Đã kiểm định:{" "}
@@ -271,7 +271,7 @@ function Inspect({
     );
   }
 
-  const duChon = items.every((i) => ketQua[i.order_line_id!] !== undefined);
+  const allChosen = items.every((i) => results[i.order_line_id!] !== undefined);
 
   return (
     <form
@@ -279,8 +279,8 @@ function Inspect({
         e.preventDefault();
         const lines: InspectLine[] = items.map((i) => ({
           order_line_id: i.order_line_id!,
-          passed: ketQua[i.order_line_id!] === true,
-          note: ghiChu[i.order_line_id!]?.trim() || undefined,
+          passed: results[i.order_line_id!] === true,
+          note: notes[i.order_line_id!]?.trim() || undefined,
         }));
         onRun(() => inspectReturn(api, r.id!, lines));
       }}
@@ -298,8 +298,8 @@ function Inspect({
                 <input
                   type="radio"
                   name={`kq-${id}`}
-                  checked={ketQua[id] === true}
-                  onChange={() => setKetQua({ ...ketQua, [id]: true })}
+                  checked={results[id] === true}
+                  onChange={() => setResults({ ...results, [id]: true })}
                 />{" "}
                 Bán lại được
               </label>{" "}
@@ -307,18 +307,18 @@ function Inspect({
                 <input
                   type="radio"
                   name={`kq-${id}`}
-                  checked={ketQua[id] === false}
-                  onChange={() => setKetQua({ ...ketQua, [id]: false })}
+                  checked={results[id] === false}
+                  onChange={() => setResults({ ...results, [id]: false })}
                 />{" "}
                 Hỏng
               </label>
             </div>
-            {ketQua[id] === false && (
+            {results[id] === false && (
               <Field label="Hỏng thế nào (bắt buộc)" htmlFor={`ghichu-${id}`}>
                 <Input
                   id={`ghichu-${id}`}
-                  value={ghiChu[id] ?? ""}
-                  onChange={(e) => setGhiChu({ ...ghiChu, [id]: e.target.value })}
+                  value={notes[id] ?? ""}
+                  onChange={(e) => setNotes({ ...notes, [id]: e.target.value })}
                   required
                   placeholder="Rách vai trái, mất cúc"
                 />
@@ -328,10 +328,10 @@ function Inspect({
         );
       })}
       <p>
-        <Button type="submit" disabled={busy || !duChon}>
+        <Button type="submit" disabled={busy || !allChosen}>
           Ghi kết quả kiểm định
         </Button>
-        {!duChon && (
+        {!allChosen && (
           <span className="muted"> Chọn kết quả cho từng món trước.</span>
         )}
       </p>

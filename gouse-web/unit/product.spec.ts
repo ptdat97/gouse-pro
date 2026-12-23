@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  maSKUGoiY,
-  moTaBienThe,
+  suggestSkuCode,
+  describeVariant,
   productStatusLabel,
   productTone,
-  slugTu,
+  slugFrom,
 } from "../apps/seller/src/lib/product";
 
 test("slug bỏ dấu tiếng Việt, gồm cả chữ đ", () => {
@@ -15,9 +15,9 @@ test("slug bỏ dấu tiếng Việt, gồm cả chữ đ", () => {
    * riêng, nên phải thay tay. Bỏ sót nó là lỗi rất dễ mắc và chỉ lộ ra ở
    * đúng những từ tiếng Việt thường gặp nhất.
    */
-  expect(slugTu("Áo sơ mi linen Oxford")).toBe("ao-so-mi-linen-oxford");
-  expect(slugTu("Đầm dự tiệc")).toBe("dam-du-tiec");
-  expect(slugTu("Quần jean ống rộng")).toBe("quan-jean-ong-rong");
+  expect(slugFrom("Áo sơ mi linen Oxford")).toBe("ao-so-mi-linen-oxford");
+  expect(slugFrom("Đầm dự tiệc")).toBe("dam-du-tiec");
+  expect(slugFrom("Quần jean ống rộng")).toBe("quan-jean-ong-rong");
 
   // Chữ "đ" THƯỜNG, ở giữa từ — ca này quan trọng hơn nó trông.
   //
@@ -25,16 +25,16 @@ test("slug bỏ dấu tiếng Việt, gồm cả chữ đ", () => {
   // "đ" thường vẫn XANH: phép thay chữ "Đ" hoa chạy trước `toLowerCase`
   // nên nó gánh mất. Một bài test còn xanh khi xóa dòng nó sinh ra để giữ
   // là một bài test không làm việc.
-  expect(slugTu("Áo len màu đỏ")).toBe("ao-len-mau-do");
-  expect(slugTu("giày da đen")).toBe("giay-da-den");
+  expect(slugFrom("Áo len màu đỏ")).toBe("ao-len-mau-do");
+  expect(slugFrom("giày da đen")).toBe("giay-da-den");
 });
 
 test("slug không để lại gạch thừa ở đầu, cuối, hay giữa", () => {
   // Một slug như `-ao--len-` vẫn "chạy" và trông sai trong địa chỉ trang
   // sản phẩm — thứ sống lâu hơn mọi lần sửa sau này.
-  expect(slugTu("  Áo   len  ")).toBe("ao-len");
-  expect(slugTu("Áo / Len & Cotton")).toBe("ao-len-cotton");
-  expect(slugTu("")).toBe("");
+  expect(slugFrom("  Áo   len  ")).toBe("ao-len");
+  expect(slugFrom("Áo / Len & Cotton")).toBe("ao-len-cotton");
+  expect(slugFrom("")).toBe("");
 });
 
 test("nháp BỊ TRẢ VỀ trông khác nháp mới viết", () => {
@@ -64,18 +64,18 @@ test("mã SKU gợi ý đọc được và bỏ dấu", () => {
    * nghĩ ra quy ước đặt mã là cách chắc chắn để có `SP1`, `SP2`,
    * `test123` trong kho thật.
    */
-  expect(maSKUGoiY("ao-so-mi-linen", "Trắng", "M")).toBe(
+  expect(suggestSkuCode("ao-so-mi-linen", "Trắng", "M")).toBe(
     "AO-SO-MI-LINEN-TRANG-M",
   );
-  expect(maSKUGoiY("dam-lua", "Đỏ", "S")).toBe("DAM-LUA-DO-S");
+  expect(suggestSkuCode("dam-lua", "Đỏ", "S")).toBe("DAM-LUA-DO-S");
 });
 
 test("mã SKU bỏ qua phần còn trống thay vì để lại gạch thừa", () => {
   // Người dùng gõ màu trước, size sau — giữa hai lần gõ, gợi ý không được
   // thành `AO--M`.
-  expect(maSKUGoiY("ao-len", "", "M")).toBe("AO-LEN-M");
-  expect(maSKUGoiY("ao-len", "Đen", "")).toBe("AO-LEN-DEN");
-  expect(maSKUGoiY("", "", "")).toBe("");
+  expect(suggestSkuCode("ao-len", "", "M")).toBe("AO-LEN-M");
+  expect(suggestSkuCode("ao-len", "Đen", "")).toBe("AO-LEN-DEN");
+  expect(suggestSkuCode("", "", "")).toBe("");
 });
 
 test("mô tả biến thể GIẤU thuộc tính máy chủ tự suy ra", () => {
@@ -84,15 +84,15 @@ test("mô tả biến thể GIẤU thuộc tính máy chủ tự suy ra", () => 
    * dùng. Hiện nó thô cạnh "Đỏ" trông như lỗi lặp — và nó không phải thứ
    * nhà bán gõ vào nên không phải thứ họ sửa được.
    */
-  expect(moTaBienThe({ color: "Đỏ", size: "M", color_family: "RED" })).toBe(
+  expect(describeVariant({ color: "Đỏ", size: "M", color_family: "RED" })).toBe(
     "Đỏ / M",
   );
 
   // Thuộc tính HỢP LỆ khác vẫn hiện: giấu đi thì hai biến thể khác nhau
   // trông giống hệt nhau.
-  expect(moTaBienThe({ color: "Đen", size: "M", fit: "oversize" })).toBe(
+  expect(describeVariant({ color: "Đen", size: "M", fit: "oversize" })).toBe(
     "Đen / M / fit: oversize",
   );
-  expect(moTaBienThe({})).toBe("—");
-  expect(moTaBienThe(undefined)).toBe("—");
+  expect(describeVariant({})).toBe("—");
+  expect(describeVariant(undefined)).toBe("—");
 });

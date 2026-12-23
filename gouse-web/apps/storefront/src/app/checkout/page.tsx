@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-import { countdown, money, msConLai } from "@/lib/format";
+import { countdown, money, msRemaining } from "@/lib/format";
 import { useShop } from "@/lib/shop";
 
 /**
@@ -54,8 +54,8 @@ export default function CheckoutPage() {
   // Số điện thoại KHÔNG phải tùy chọn cho có: trang tra cứu đơn nhận mã
   // đơn + SỐ ĐIỆN THOẠI. Khách vãng lai không để lại số thì sau này không
   // có đường nào xem lại đơn của chính mình.
-  const [lienHe, setLienHe] = React.useState({ email: "", phone: "" });
-  const laVangLai = !me;
+  const [contact, setContact] = React.useState({ email: "", phone: "" });
+  const isGuest = !me;
 
   const cartId = cart?.cart?.id;
 
@@ -70,13 +70,13 @@ export default function CheckoutPage() {
   // phút, và giữ hàng cho một người chưa chắc mua được là khóa hàng của
   // người khác vô ích.
   React.useEffect(() => {
-    if (!cartId || laVangLai || started.current === cartId) return;
+    if (!cartId || isGuest || started.current === cartId) return;
     started.current = cartId;
-    void moPhien();
+    void openCheckout();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, cartId, laVangLai]);
+  }, [api, cartId, isGuest]);
 
-  async function moPhien(guest?: { email: string; phone: string }) {
+  async function openCheckout(guest?: { email: string; phone: string }) {
     setBusy(true);
     setError(null);
     try {
@@ -112,7 +112,7 @@ export default function CheckoutPage() {
   //
   // Đây là bước duy nhất trong luồng mua hàng bắt khách nhập gì đó trước
   // khi thấy tiến triển, và nó đáng: mở phiên là khóa tồn kho 15 phút.
-  if (!checkout && laVangLai) {
+  if (!checkout && isGuest) {
     return (
       <div>
         <h1>Thanh toán</h1>
@@ -129,7 +129,7 @@ export default function CheckoutPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void moPhien(lienHe);
+              void openCheckout(contact);
             }}
           >
             <Field label="Email" htmlFor="guest_email">
@@ -138,9 +138,9 @@ export default function CheckoutPage() {
                 name="guest_email"
                 type="email"
                 required
-                value={lienHe.email}
+                value={contact.email}
                 onChange={(e) =>
-                  setLienHe((v) => ({ ...v, email: e.target.value }))
+                  setContact((v) => ({ ...v, email: e.target.value }))
                 }
               />
             </Field>
@@ -150,9 +150,9 @@ export default function CheckoutPage() {
                 id="guest_phone"
                 name="guest_phone"
                 required
-                value={lienHe.phone}
+                value={contact.phone}
                 onChange={(e) =>
-                  setLienHe((v) => ({ ...v, phone: e.target.value }))
+                  setContact((v) => ({ ...v, phone: e.target.value }))
                 }
               />
             </Field>
@@ -185,7 +185,7 @@ export default function CheckoutPage() {
   // `null` nghĩa là KHÔNG BIẾT — không coi là đã hết hạn, vì chặn khách
   // vì một mốc thời gian không đọc được thì tệ hơn để họ thử.
   void now; // `now` chỉ để buộc render lại mỗi giây
-  const msLeft = msConLai(checkout.expires_at);
+  const msLeft = msRemaining(checkout.expires_at);
   const expired = msLeft !== null && msLeft <= 0;
 
   async function step(fn: () => Promise<Checkout>) {
@@ -233,8 +233,8 @@ export default function CheckoutPage() {
       //
       // Khách đã đăng nhập không cần: token của họ đã nói họ là ai.
       const q = new URLSearchParams({ placed: "1" });
-      if (laVangLai && lienHe.phone) {
-        q.set("phone", lienHe.phone);
+      if (isGuest && contact.phone) {
+        q.set("phone", contact.phone);
       }
       router.push(
         `/orders/${res.order?.order_number ?? ""}?${q.toString()}`,

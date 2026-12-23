@@ -126,7 +126,7 @@ func (c *CommissionRecord) MarkAvailable(returnWindowPassed bool, now time.Time)
 
 // Dao đảo khoản hoa hồng khi đơn bị hủy hoặc hoàn hàng (quy tắc 5).
 //
-// `lyDo` BẮT BUỘC: một khoản tiền biến mất mà không nêu lý do là điểm mù
+// `reason` BẮT BUỘC: một khoản tiền biến mất mà không nêu lý do là điểm mù
 // trong kiểm toán — cùng quy tắc với bút toán điều chỉnh của payment.
 //
 // Idempotent: `order.cancelled` giao ít nhất một lần.

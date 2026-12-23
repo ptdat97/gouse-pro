@@ -1,5 +1,5 @@
 import type { components, operations } from "@fc/types/openapi";
-import { maLuotTruyCap } from "./visit";
+import { getVisitId } from "./visit";
 import type { ApiClient } from "./client";
 
 /**
@@ -37,7 +37,7 @@ export type SearchResult = Ok<operations["search"]>;
  * Không chép lại thành union viết tay: một bản sao thứ hai của danh sách
  * này sẽ lệch, và lệch một chữ thì bộ lọc im lặng trả rỗng (P3-70).
  */
-export type NhomMau = components["schemas"]["ColorFamily"];
+export type ColorFamily = components["schemas"]["ColorFamily"];
 
 export interface ProductQuery {
   limit?: number;
@@ -46,7 +46,7 @@ export interface ProductQuery {
   brand_id?: string;
 
   /** Lọc theo NHÓM màu, không theo tên màu cụ thể. */
-  color?: NhomMau[];
+  color?: ColorFamily[];
 
   /** Lọc theo size của biến thể. Size là chuỗi tự do, không phải tập đóng. */
   size?: string[];
@@ -479,7 +479,7 @@ export function listOrderShipments(
  * kiện nghiệp vụ (đặt hàng, thanh toán) đến từ domain event, nơi máy chủ
  * tự biết sự thật — gửi từ client là mở đường cho số liệu bịa.
  */
-export interface SuKienHanhVi {
+export interface BehaviourEvent {
   name: "page_view" | "product_view" | "search";
   subject_type?: string;
   subject_id?: string;
@@ -487,7 +487,7 @@ export interface SuKienHanhVi {
 }
 
 /**
- * guiSuKien gửi một lô sự kiện hành vi.
+ * sendEvents gửi một lô sự kiện hành vi.
  *
  * # Hỏng thì IM LẶNG
  *
@@ -497,11 +497,11 @@ export interface SuKienHanhVi {
  *
  * Trả `false` khi không gửi được, để nơi gọi ghi log nếu muốn.
  */
-export async function guiSuKien(
+export async function sendEvents(
   api: ApiClient,
-  events: SuKienHanhVi[],
+  events: BehaviourEvent[],
 ): Promise<boolean> {
-  const sessionID = maLuotTruyCap();
+  const sessionID = getVisitId();
 
   // Không có mã lượt thì KHÔNG gửi. Một lô sự kiện không mã lượt không
   // nối được với gì cả, nên nó chỉ làm nặng bảng chứ không đo thêm được.

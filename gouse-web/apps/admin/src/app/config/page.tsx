@@ -42,7 +42,7 @@ export default function ConfigPage() {
 }
 
 /** Đổi giá trị lưu trữ thành chuỗi người đọc được. */
-function hienThi(item: OpsConfigItem): string {
+function displayValue(item: OpsConfigItem): string {
   const v = item.value ?? 0;
   switch (item.type) {
     case "duration":
@@ -57,7 +57,7 @@ function hienThi(item: OpsConfigItem): string {
 }
 
 /** Đơn vị người dùng NHẬP — phải khớp với cách hiển thị. */
-function donVi(item: OpsConfigItem): string {
+function unit(item: OpsConfigItem): string {
   switch (item.type) {
     case "duration":
       return "giờ";
@@ -69,11 +69,11 @@ function donVi(item: OpsConfigItem): string {
 }
 
 /** Đổi số người nhập thành giá trị gửi lên API. */
-function veGiaTriApi(item: OpsConfigItem, nhap: number): number {
-  return item.type === "ratio" ? nhap / 100 : nhap;
+function toApiValue(item: OpsConfigItem, enteredValue: number): number {
+  return item.type === "ratio" ? enteredValue / 100 : enteredValue;
 }
 
-function veGiaTriNhap(item: OpsConfigItem): number {
+function toInputValue(item: OpsConfigItem): number {
   const v = item.value ?? 0;
   return item.type === "ratio" ? v * 100 : v;
 }
@@ -84,12 +84,12 @@ function ConfigTable() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [dangSua, setDangSua] = React.useState<OpsConfigItem | null>(null);
-  const [giaTriMoi, setGiaTriMoi] = React.useState("");
-  const [luuError, setLuuError] = React.useState<string | null>(null);
-  const [dangLuu, setDangLuu] = React.useState(false);
+  const [editing, setEditing] = React.useState<OpsConfigItem | null>(null);
+  const [newValue, setNewValue] = React.useState("");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
 
-  const tai = React.useCallback(() => {
+  const load = React.useCallback(() => {
     setLoading(true);
     listOpsConfig(api)
       .then((r) => {
@@ -102,36 +102,36 @@ function ConfigTable() {
       .finally(() => setLoading(false));
   }, [api]);
 
-  React.useEffect(tai, [tai]);
+  React.useEffect(load, [load]);
 
-  function moSua(item: OpsConfigItem) {
-    setDangSua(item);
-    setGiaTriMoi(String(veGiaTriNhap(item)));
-    setLuuError(null);
+  function openEditor(item: OpsConfigItem) {
+    setEditing(item);
+    setNewValue(String(toInputValue(item)));
+    setSaveError(null);
   }
 
-  function luu(lyDo: string) {
-    if (!dangSua) return;
+  function save(reason: string) {
+    if (!editing) return;
 
-    const nhap = Number(giaTriMoi);
-    if (!Number.isFinite(nhap)) {
-      setLuuError("Giá trị phải là một con số");
+    const enteredValue = Number(newValue);
+    if (!Number.isFinite(enteredValue)) {
+      setSaveError("Giá trị phải là một con số");
       return;
     }
 
-    setDangLuu(true);
-    setLuuError(null);
-    setOpsConfig(api, dangSua.key ?? "", veGiaTriApi(dangSua, nhap), lyDo)
+    setSaving(true);
+    setSaveError(null);
+    setOpsConfig(api, editing.key ?? "", toApiValue(editing, enteredValue), reason)
       .then(() => {
-        setDangSua(null);
-        tai();
+        setEditing(null);
+        load();
       })
       .catch((e) =>
         // Giữ hộp thoại MỞ khi lỗi: đóng nó làm mất lý do vừa gõ, và
         // người dùng phải gõ lại từ đầu chỉ vì nhập sai một con số.
-        setLuuError(isApiError(e) ? e.message : "Không lưu được"),
+        setSaveError(isApiError(e) ? e.message : "Không lưu được"),
       )
-      .finally(() => setDangLuu(false));
+      .finally(() => setSaving(false));
   }
 
   const cols: Column<OpsConfigItem>[] = [
@@ -148,7 +148,7 @@ function ConfigTable() {
       header: "Giá trị",
       cell: (r: OpsConfigItem) => (
         <div>
-          <strong>{hienThi(r)}</strong>{" "}
+          <strong>{displayValue(r)}</strong>{" "}
           {r.is_default ? (
             <Badge tone="neutral">mặc định</Badge>
           ) : (
@@ -179,7 +179,7 @@ function ConfigTable() {
     {
       header: "",
       cell: (r: OpsConfigItem) => (
-        <Button onClick={() => moSua(r)} variant="secondary">
+        <Button onClick={() => openEditor(r)} variant="secondary">
           Đổi
         </Button>
       ),
@@ -209,13 +209,13 @@ function ConfigTable() {
       )}
 
       <ReasonDialog
-        open={dangSua !== null}
-        onOpenChange={(o) => !o && setDangSua(null)}
-        title={`Đổi ${dangSua?.key ?? ""}`}
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+        title={`Đổi ${editing?.key ?? ""}`}
         // Hệ quả hiện TRƯỚC khi bấm. Người đổi con số hiếm khi là người
         // viết đoạn mã đọc nó, và "48" không tự nói rằng hạ nó xuống sẽ
         // làm hàng loạt gian hàng đột ngột bị chấm là giao trễ.
-        impact={dangSua?.impact}
+        impact={editing?.impact}
         warning={
           <>
             Áp dụng NGAY cho mọi lượt tính sau đó, kể cả những đơn đã hoàn
@@ -224,25 +224,25 @@ function ConfigTable() {
         }
         confirmLabel="Đổi tham số"
         confirmTone="danger"
-        serverError={luuError}
-        submitting={dangLuu}
-        onConfirm={luu}
+        serverError={saveError}
+        submitting={saving}
+        onConfirm={save}
       >
         <label>
-          Giá trị mới{dangSua ? ` (${donVi(dangSua)})` : ""}
+          Giá trị mới{editing ? ` (${unit(editing)})` : ""}
           <input
             type="number"
             step="any"
-            value={giaTriMoi}
-            onChange={(e) => setGiaTriMoi(e.target.value)}
+            value={newValue}
+            onChange={(e) => setNewValue(e.target.value)}
           />
         </label>
-        {dangSua && (
+        {editing && (
           <p className="muted">
-            Hiện tại: {hienThi(dangSua)} · mặc định:{" "}
-            {dangSua.type === "ratio"
-              ? `${((dangSua.default ?? 0) * 100).toFixed(1)}%`
-              : dangSua.default}
+            Hiện tại: {displayValue(editing)} · mặc định:{" "}
+            {editing.type === "ratio"
+              ? `${((editing.default ?? 0) * 100).toFixed(1)}%`
+              : editing.default}
           </p>
         )}
       </ReasonDialog>

@@ -26,7 +26,7 @@ test("mọi mã lý do của backend đều có nhãn tiếng Việt", () => {
    * Bài này từng đỏ thật: bản đầu viết `WRONG_ITEM` (backend dùng
    * `WRONG_ITEM_SENT`) và bỏ sót ba mã.
    */
-  const ma = [
+  const code = [
     "SIZE_TOO_SMALL",
     "SIZE_TOO_LARGE",
     "NOT_AS_DESCRIBED",
@@ -39,10 +39,10 @@ test("mọi mã lý do của backend đều có nhãn tiếng Việt", () => {
     "LATE_DELIVERY",
   ];
 
-  for (const m of ma) {
-    const nhan = returnReasonLabel(m);
-    expect(nhan, `mã ${m} chưa có nhãn`).not.toBe(m);
-    expect(nhan.trim()).not.toBe("");
+  for (const m of code) {
+    const label = returnReasonLabel(m);
+    expect(label, `mã ${m} chưa có nhãn`).not.toBe(m);
+    expect(label.trim()).not.toBe("");
   }
 });
 
@@ -65,9 +65,9 @@ test("REFUNDED nói về TIỀN, không nói hàng đã xong", () => {
    * Gọi nó là "Hoàn tất" sẽ khiến nhà bán bỏ qua bước kiểm định — và khi
    * ấy họ mất cả tiền lẫn hàng, vì hàng chưa kiểm nằm chết trong kho.
    */
-  const nhan = returnStatusLabel("REFUNDED");
-  expect(nhan).toContain("hoàn tiền");
-  expect(nhan.toLowerCase()).not.toContain("hoàn tất");
+  const label = returnStatusLabel("REFUNDED");
+  expect(label).toContain("hoàn tiền");
+  expect(label.toLowerCase()).not.toContain("hoàn tất");
 });
 
 test("việc CẦN LÀM nổi bật hơn việc đã xong", () => {

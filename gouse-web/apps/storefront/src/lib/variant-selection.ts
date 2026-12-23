@@ -3,25 +3,25 @@ import type { ProductDetail, ProductOffers } from "@fc/api-client";
 type Offer = NonNullable<ProductOffers["data"]>[number];
 type Variant = NonNullable<ProductDetail["variants"]>[number];
 
-/** MotSize là một size chọn được, kèm mã SKU đứng sau nó. */
-export type MotSize = {
+/** SizeOption là một size chọn được, kèm mã SKU đứng sau nó. */
+export type SizeOption = {
   size: string;
   skuId: string;
 
-  /** coHang: có ít nhất một offer ĐANG BÁN cho SKU này. */
-  coHang: boolean;
+  /** inStock: có ít nhất một offer ĐANG BÁN cho SKU này. */
+  inStock: boolean;
 };
 
-/** MotMau gom mọi size của cùng một màu. */
-export type MotMau = {
-  mau: string;
-  anh?: string;
-  sizes: MotSize[];
-  coHang: boolean;
+/** ColorOption gom mọi size của cùng một màu. */
+export type ColorOption = {
+  color: string;
+  image?: string;
+  sizes: SizeOption[];
+  inStock: boolean;
 };
 
 /**
- * gomTheoMau dựng cây chọn hàng từ danh sách biến thể phẳng.
+ * groupByColor dựng cây chọn hàng từ danh sách biến thể phẳng.
  *
  * # Vì sao phải gom ở đây
  *
@@ -45,55 +45,55 @@ export type MotMau = {
  * thái nhà bán + trạng thái offer). Suy lại ở đây là cài quy tắc lần thứ
  * hai, và hai bản sẽ lệch.
  */
-export function gomTheoMau(
+export function groupByColor(
   variants: Variant[] | undefined,
   offers: Offer[],
-): MotMau[] {
-  const banDuoc = new Set(
+): ColorOption[] {
+  const sellable = new Set(
     offers.filter((o) => o.is_sellable).map((o) => o.sku_id),
   );
 
-  const theoMau = new Map<string, MotMau>();
+  const byColor = new Map<string, ColorOption>();
 
   for (const v of variants ?? []) {
-    const mau = v.color;
-    let nhom = theoMau.get(mau);
-    if (!nhom) {
-      nhom = { mau, anh: anhCuaBienThe(v), sizes: [], coHang: false };
-      theoMau.set(mau, nhom);
+    const color = v.color;
+    let group = byColor.get(color);
+    if (!group) {
+      group = { color, image: variantImage(v), sizes: [], inStock: false };
+      byColor.set(color, group);
     }
     // Ảnh lấy từ biến thể ĐẦU TIÊN của màu có ảnh. Ảnh là thuộc tính của
     // MÀU, không phải của size — áo trắng size M và size L là cùng một
     // tấm ảnh.
-    nhom.anh ??= anhCuaBienThe(v);
+    group.image ??= variantImage(v);
 
     for (const sku of v.skus ?? []) {
       // Size trùng trong cùng một màu: giữ bản ghi ĐẦU TIÊN. Hai SKU cùng
       // (màu, size) là dữ liệu mâu thuẫn; đoán bản nào đúng còn tệ hơn
       // chọn ổn định một bản.
-      if (nhom.sizes.some((s) => s.size === sku.size)) continue;
+      if (group.sizes.some((s) => s.size === sku.size)) continue;
 
-      nhom.sizes.push({
+      group.sizes.push({
         size: sku.size,
         skuId: sku.id,
-        coHang: banDuoc.has(sku.id),
+        inStock: sellable.has(sku.id),
       });
     }
   }
 
-  const out = [...theoMau.values()];
-  for (const nhom of out) {
-    nhom.coHang = nhom.sizes.some((s) => s.coHang);
+  const out = [...byColor.values()];
+  for (const group of out) {
+    group.inStock = group.sizes.some((s) => s.inStock);
   }
   return out;
 }
 
-function anhCuaBienThe(v: Variant): string | undefined {
+function variantImage(v: Variant): string | undefined {
   return (v.images ?? [])[0]?.url;
 }
 
 /**
- * chonBanDau chọn sẵn màu và size khi trang vừa mở.
+ * pickInitial chọn sẵn màu và size khi trang vừa mở.
  *
  * Ưu tiên tổ hợp MUA ĐƯỢC: mở trang ra mà lựa chọn mặc định đã hết hàng
  * là bắt khách làm thêm một bước chỉ để về lại trạng thái dùng được.
@@ -101,30 +101,30 @@ function anhCuaBienThe(v: Variant): string | undefined {
  * Không có tổ hợp nào mua được thì vẫn chọn cái đầu tiên, KHÔNG để trống:
  * trang phải nói rõ "hết hàng" chứ không phải trông như chưa tải xong.
  */
-export function chonBanDau(
-  mauList: MotMau[],
-): { mau: string; skuId: string } | null {
-  const uuTien = mauList.find((m) => m.coHang) ?? mauList[0];
-  if (!uuTien) return null;
+export function pickInitial(
+  colorOptions: ColorOption[],
+): { color: string; skuId: string } | null {
+  const preferred = colorOptions.find((m) => m.inStock) ?? colorOptions[0];
+  if (!preferred) return null;
 
-  const size = uuTien.sizes.find((s) => s.coHang) ?? uuTien.sizes[0];
+  const size = preferred.sizes.find((s) => s.inStock) ?? preferred.sizes[0];
   if (!size) return null;
 
-  return { mau: uuTien.mau, skuId: size.skuId };
+  return { color: preferred.color, skuId: size.skuId };
 }
 
 /**
- * doiMau trả SKU nên chọn khi khách đổi sang màu khác.
+ * switchColor trả SKU nên chọn khi khách đổi sang màu khác.
  *
  * GIỮ NGUYÊN SIZE nếu màu mới có size đó. Khách nghĩ "tôi mặc M, cho tôi
  * xem M màu xanh" — bắt họ chọn lại size mỗi lần đổi màu là hiểu sai việc
  * họ đang làm. Đây cũng là chỗ dễ sinh lỗi im lặng: giữ nguyên `skuId` cũ
  * thì khách tưởng đang xem màu xanh nhưng lại mua đúng chiếc áo trắng.
  */
-export function doiMau(mauMoi: MotMau, sizeDangChon: string | null): string | null {
-  const giuSize = mauMoi.sizes.find((s) => s.size === sizeDangChon);
-  if (giuSize) return giuSize.skuId;
+export function switchColor(nextColor: ColorOption, selectedSize: string | null): string | null {
+  const sameSize = nextColor.sizes.find((s) => s.size === selectedSize);
+  if (sameSize) return sameSize.skuId;
 
-  const thayThe = mauMoi.sizes.find((s) => s.coHang) ?? mauMoi.sizes[0];
-  return thayThe?.skuId ?? null;
+  const fallback = nextColor.sizes.find((s) => s.inStock) ?? nextColor.sizes[0];
+  return fallback?.skuId ?? null;
 }

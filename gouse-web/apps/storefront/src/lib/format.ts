@@ -82,11 +82,11 @@ export function dateTime(iso: string | undefined | null): string {
  * `null` KHÁC 0: không biết thì bên gọi tự quyết, chứ không bị ép coi là
  * đã hết hạn.
  */
-export function msConLai(expiresAt: string | undefined): number | null {
+export function msRemaining(expiresAt: string | undefined): number | null {
   if (!expiresAt) return null;
-  const moc = new Date(expiresAt).getTime();
-  if (Number.isNaN(moc)) return null;
-  return moc - Date.now();
+  const deadline = new Date(expiresAt).getTime();
+  if (Number.isNaN(deadline)) return null;
+  return deadline - Date.now();
 }
 
 /**
@@ -107,7 +107,7 @@ export function msConLai(expiresAt: string | undefined): number | null {
  * nào.
  */
 export function countdown(expiresAt: string | undefined): string {
-  const ms = msConLai(expiresAt);
+  const ms = msRemaining(expiresAt);
   if (ms === null) return "—";
   if (ms <= 0) return "00:00";
 

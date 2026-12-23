@@ -59,37 +59,37 @@ function PendingView() {
     setError(null);
     try {
       const res = await listPendingProducts(api);
-      const ds = res.data ?? [];
-      setRows(ds);
+      const products = res.data ?? [];
+      setRows(products);
 
       // Tên gian hàng: MỘT lượt gọi cho cả trang, không phải một lượt mỗi
       // sản phẩm. `lookupSellers` nhận danh sách mã đúng vì việc này.
-      const maBan = [
-        ...new Set(ds.map((p) => p.created_by_seller_id).filter(Boolean)),
+      const sellerIds = [
+        ...new Set(products.map((p) => p.created_by_seller_id).filter(Boolean)),
       ] as string[];
-      if (maBan.length) {
-        const ss = await listSellersByIds(api, maBan);
-        setSellers(Object.fromEntries(ss.map((s) => [s.id!, s])));
+      if (sellerIds.length) {
+        const found = await listSellersByIds(api, sellerIds);
+        setSellers(Object.fromEntries(found.map((s) => [s.id!, s])));
       }
 
       // Tên thương hiệu: một lượt cho mỗi thương hiệu KHÁC NHAU. Không có
        // endpoint tra theo lô cho thương hiệu, và số thương hiệu trên một
       // trang chờ duyệt thường rất nhỏ — nên chấp nhận, thay vì hiện một
       // dãy ULID mà người duyệt không đọc được.
-      const maTH = [...new Set(ds.map((p) => p.brand_id).filter(Boolean))] as string[];
-      const ten: Record<string, string> = {};
+      const brandIds = [...new Set(products.map((p) => p.brand_id).filter(Boolean))] as string[];
+      const names: Record<string, string> = {};
       await Promise.all(
-        maTH.map(async (id) => {
+        brandIds.map(async (id) => {
           try {
             const b = await getBrand(api, id);
-            if (b.name) ten[id] = b.name;
+            if (b.name) names[id] = b.name;
           } catch {
             // Thương hiệu tra không ra KHÔNG được làm hỏng cả trang: người
             // duyệt vẫn cần xử lý những sản phẩm còn lại. Hiện mã thô.
           }
         }),
       );
-      setBrands(ten);
+      setBrands(names);
     } catch (e) {
       setError(isApiError(e) ? e.message : "Không tải được hàng chờ duyệt");
     } finally {
@@ -145,12 +145,12 @@ function Card({
   const { api } = useSession();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [tuChoiMo, setTuChoiMo] = React.useState(false);
+  const [rejectOpen, setRejectOpen] = React.useState(false);
 
-  const anh = p.images ?? [];
-  const bienThe = p.variants ?? [];
+  const images = p.images ?? [];
+  const variants = p.variants ?? [];
 
-  async function duyet() {
+  async function approve() {
     setBusy(true);
     setError(null);
     try {
@@ -163,12 +163,12 @@ function Card({
     }
   }
 
-  async function tuChoi(lyDo: string) {
+  async function reject(reason: string) {
     setBusy(true);
     setError(null);
     try {
-      await rejectProduct(api, p.id!, lyDo);
-      setTuChoiMo(false);
+      await rejectProduct(api, p.id!, reason);
+      setRejectOpen(false);
       onDone();
     } catch (e) {
       setError(isApiError(e) ? e.message : "Không từ chối được");
@@ -190,14 +190,14 @@ function Card({
         Đặt ngay dưới tên, không giấu trong phần chi tiết.
       */}
       <div className="detail__grid">
-        <Muc nhan="Gian hàng">
+        <Section label="Gian hàng">
           {seller?.name ?? <span className="mono">{p.created_by_seller_id || "nền tảng"}</span>}
-        </Muc>
-        <Muc nhan="Thương hiệu">
+        </Section>
+        <Section label="Thương hiệu">
           {brandName ?? <span className="mono">{p.brand_id}</span>}
-        </Muc>
-        <Muc nhan="Loại">{p.product_type ?? "—"}</Muc>
-        <Muc nhan="Gửi lúc">{dateTime(p.created_at)}</Muc>
+        </Section>
+        <Section label="Loại">{p.product_type ?? "—"}</Section>
+        <Section label="Gửi lúc">{dateTime(p.created_at)}</Section>
       </div>
 
       {/*
@@ -214,13 +214,13 @@ function Card({
       <p className="muted">{p.description || "(chưa có mô tả)"}</p>
 
       <div className="detail__grid">
-        <Muc nhan="Chất liệu">{p.material_composition || "—"}</Muc>
-        <Muc nhan="Bảo quản">{p.care_instructions || "—"}</Muc>
-        <Muc nhan="Xuất xứ">{p.origin_country || "—"}</Muc>
-        <Muc nhan="Biến thể">
-          {bienThe.length === 0
+        <Section label="Chất liệu">{p.material_composition || "—"}</Section>
+        <Section label="Bảo quản">{p.care_instructions || "—"}</Section>
+        <Section label="Xuất xứ">{p.origin_country || "—"}</Section>
+        <Section label="Biến thể">
+          {variants.length === 0
             ? "—"
-            : bienThe
+            : variants
                 .map((v) =>
                   Object.entries(v.attributes ?? {})
                     .filter(([k]) => k === "color" || k === "size")
@@ -228,7 +228,7 @@ function Card({
                     .join(" / "),
                 )
                 .join(" · ")}
-        </Muc>
+        </Section>
       </div>
 
       {/*
@@ -236,9 +236,9 @@ function Card({
         "3 ảnh" không trả lời được câu hỏi duy nhất mà người duyệt có: ảnh
         này có đúng là món hàng đang bán không.
       */}
-      {anh.length > 0 && (
+      {images.length > 0 && (
         <div className="anh-duyet">
-          {anh.map((u) => (
+          {images.map((u) => (
             // eslint-disable-next-line @next/next/no-img-element
             <img key={u} src={u} alt="" loading="lazy" />
           ))}
@@ -248,10 +248,10 @@ function Card({
       {error && <Alert tone="danger">{error}</Alert>}
 
       <p className="actions">
-        <Button disabled={busy} onClick={() => void duyet()}>
+        <Button disabled={busy} onClick={() => void approve()}>
           Duyệt, cho lên kệ
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setTuChoiMo(true)}>
+        <Button variant="secondary" disabled={busy} onClick={() => setRejectOpen(true)}>
           Trả về để sửa
         </Button>
       </p>
@@ -261,8 +261,8 @@ function Card({
         "sai" hay "ko dc" là một lời từ chối không ai sửa được theo.
       */}
       <ReasonDialog
-        open={tuChoiMo}
-        onOpenChange={setTuChoiMo}
+        open={rejectOpen}
+        onOpenChange={setRejectOpen}
         title={`Trả về: ${p.name}`}
         impact={
           <span>
@@ -275,16 +275,16 @@ function Card({
         confirmTone="danger"
         submitting={busy}
         serverError={error}
-        onConfirm={(lyDo) => void tuChoi(lyDo)}
+        onConfirm={(reason) => void reject(reason)}
       />
     </section>
   );
 }
 
-function Muc({ nhan, children }: { nhan: string; children: React.ReactNode }) {
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="detail__label">{nhan}</div>
+      <div className="detail__label">{label}</div>
       <div className="detail__value">{children}</div>
     </div>
   );

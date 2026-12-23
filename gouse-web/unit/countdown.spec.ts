@@ -1,17 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-import { countdown, msConLai } from "../apps/storefront/src/lib/format";
+import { countdown, msRemaining } from "../apps/storefront/src/lib/format";
 
-function sauNay(giay: number): string {
-  return new Date(Date.now() + giay * 1000).toISOString();
+function secondsFromNow(seconds: number): string {
+  return new Date(Date.now() + seconds * 1000).toISOString();
 }
 
 test("đếm ngược hiện phút:giây", () => {
-  expect(countdown(sauNay(754))).toMatch(/^12:3[0-4]$/);
+  expect(countdown(secondsFromNow(754))).toMatch(/^12:3[0-4]$/);
 });
 
 test("hết hạn hiện 00:00", () => {
-  expect(countdown(sauNay(-60))).toBe("00:00");
+  expect(countdown(secondsFromNow(-60))).toBe("00:00");
 });
 
 /**
@@ -25,12 +25,12 @@ test("hết hạn hiện 00:00", () => {
  * Khách đọc "Hàng được giữ cho bạn trong 00:00" và không biết tin cái nào.
  */
 test("mốc thời gian hỏng là KHÔNG BIẾT, không phải đã hết hạn", () => {
-  for (const xau of ["", "khong-phai-ngay", "2026-13-45T99:99:99Z"]) {
-    expect(countdown(xau)).toBe("—");
-    expect(msConLai(xau)).toBeNull();
+  for (const bad of ["", "khong-phai-ngay", "2026-13-45T99:99:99Z"]) {
+    expect(countdown(bad)).toBe("—");
+    expect(msRemaining(bad)).toBeNull();
   }
   expect(countdown(undefined)).toBe("—");
-  expect(msConLai(undefined)).toBeNull();
+  expect(msRemaining(undefined)).toBeNull();
 });
 
 /**
@@ -41,14 +41,14 @@ test("mốc thời gian hỏng là KHÔNG BIẾT, không phải đã hết hạn
  * thời gian hỏng chứ không phải vì phiên thật sự hết.
  */
 test("không biết KHÁC không còn thời gian", () => {
-  expect(msConLai(undefined)).not.toBe(0);
-  const hetHan = msConLai(sauNay(-10));
-  expect(hetHan).not.toBeNull();
-  expect(hetHan!).toBeLessThanOrEqual(0);
+  expect(msRemaining(undefined)).not.toBe(0);
+  const expired = msRemaining(secondsFromNow(-10));
+  expect(expired).not.toBeNull();
+  expect(expired!).toBeLessThanOrEqual(0);
 });
 
 test("còn thời gian thì trả số dương", () => {
-  const con = msConLai(sauNay(300));
-  expect(con).not.toBeNull();
-  expect(con!).toBeGreaterThan(290_000);
+  const children = msRemaining(secondsFromNow(300));
+  expect(children).not.toBeNull();
+  expect(children!).toBeGreaterThan(290_000);
 });

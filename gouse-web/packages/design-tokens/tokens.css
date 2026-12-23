@@ -58,7 +58,7 @@
    * KHÔNG được đem dùng cho trạng thái hay trang trí.
    *
    * Mười bốn ô, khớp `ColorFamily` trong đặc tả. Thiếu một ô thì
-   * `Record<NhomMau, …>` bên TypeScript đỏ trước khi ai kịp thấy ô trắng.
+   * `Record<ColorFamily, …>` bên TypeScript đỏ trước khi ai kịp thấy ô trắng.
    */
   --swatch-white: #ffffff;
   --swatch-black: #1a1a1a;

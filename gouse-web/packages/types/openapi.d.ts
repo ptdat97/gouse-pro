@@ -2603,7 +2603,7 @@ export interface components {
          *     chỗ cần chúng thì không có gì. Bộ lọc màu chưa từng được viết, và đây
          *     là lý do.
          *
-         *     Sửa cùng ngày, ba chỗ lệch với `domain.NhomMau`:
+         *     Sửa cùng ngày, ba chỗ lệch với `domain.ColorFamily`:
          *
          *     ```text
          *     GRAY → GREY    máy chủ lưu GREY. Client theo đặc tả gửi GRAY thì

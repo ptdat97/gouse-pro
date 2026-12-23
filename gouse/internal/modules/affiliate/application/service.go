@@ -250,7 +250,7 @@ func (s *Service) attributeLine(
 
 // ReverseByOrder đảo mọi khoản hoa hồng của một đơn.
 //
-// Gọi khi `order.cancelled` tới. `lyDo` BẮT BUỘC và được ghi vào từng bản
+// Gọi khi `order.cancelled` tới. `reason` BẮT BUỘC và được ghi vào từng bản
 // ghi: một khoản tiền biến mất mà không nêu lý do là điểm mù trong kiểm
 // toán.
 //

@@ -19,15 +19,15 @@ import * as React from "react";
 import { Shell } from "@/components/shell";
 import { dateTime } from "@/lib/format";
 import {
-  GIOI_TINH,
-  KHOA_MAU,
-  KHOA_SIZE,
-  LOAI_SAN_PHAM,
-  maSKUGoiY,
-  moTaBienThe,
+  GENDERS,
+  COLOR_KEY,
+  SIZE_KEY,
+  PRODUCT_TYPES,
+  suggestSkuCode,
+  describeVariant,
   productStatusLabel,
   productTone,
-  slugTu,
+  slugFrom,
 } from "@/lib/product";
 import { useSession } from "@/lib/session";
 
@@ -72,19 +72,19 @@ function Products() {
   const [cats, setCats] = React.useState<Cat[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [dangTao, setDangTao] = React.useState(false);
+  const [creating, setCreating] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setError(null);
     try {
-      const [sp, th, dm] = await Promise.all([
+      const [productRes, brandRes, categoryRes] = await Promise.all([
         listMyProducts(api),
         listBrandsIMaySell(api),
         getCategoryTree(api),
       ]);
-      setRows(sp.data ?? []);
-      setBrands(th.data ?? []);
-      setCats(dm.data ?? []);
+      setRows(productRes.data ?? []);
+      setBrands(brandRes.data ?? []);
+      setCats(categoryRes.data ?? []);
     } catch (e) {
       setError(isApiError(e) ? e.message : "Không tải được danh sách sản phẩm");
     } finally {
@@ -103,9 +103,9 @@ function Products() {
       <h1>Sản phẩm của tôi</h1>
       {error && <Alert tone="danger">{error}</Alert>}
 
-      {!dangTao && (
+      {!creating && (
         <p>
-          <Button onClick={() => setDangTao(true)} disabled={brands.length === 0}>
+          <Button onClick={() => setCreating(true)} disabled={brands.length === 0}>
             Tạo sản phẩm mới
           </Button>
         </p>
@@ -123,33 +123,33 @@ function Products() {
         </Alert>
       )}
 
-      {dangTao && (
-        <TaoSanPham
+      {creating && (
+        <CreateProduct
           brands={brands}
           cats={cats}
-          onXong={() => {
-            setDangTao(false);
+          onDone={() => {
+            setCreating(false);
             void load();
           }}
-          onHuy={() => setDangTao(false)}
+          onCancel={() => setCreating(false)}
         />
       )}
 
-      <DanhSach rows={rows} onDoi={load} />
+      <ProductTable rows={rows} onChange={load} />
     </div>
   );
 }
 
-function TaoSanPham({
+function CreateProduct({
   brands,
   cats,
-  onXong,
-  onHuy,
+  onDone,
+  onCancel,
 }: {
   brands: Brand[];
   cats: Cat[];
-  onXong: () => void;
-  onHuy: () => void;
+  onDone: () => void;
+  onCancel: () => void;
 }) {
   const { api } = useSession();
   const [busy, setBusy] = React.useState(false);
@@ -159,16 +159,16 @@ function TaoSanPham({
   const [catID, setCatID] = React.useState("");
   const [name, setName] = React.useState("");
   const [slug, setSlug] = React.useState("");
-  const [slugTuTay, setSlugTuTay] = React.useState(false);
-  const [loai, setLoai] = React.useState("TOP");
-  const [gioi, setGioi] = React.useState("WOMEN");
-  const [moTa, setMoTa] = React.useState("");
-  const [chatLieu, setChatLieu] = React.useState("");
-  const [anh, setAnh] = React.useState("");
+  const [slugEdited, setSlugEdited] = React.useState(false);
+  const [productType, setProductType] = React.useState("TOP");
+  const [gender, setGender] = React.useState("WOMEN");
+  const [description, setDescription] = React.useState("");
+  const [material, setMaterial] = React.useState("");
+  const [image, setImage] = React.useState("");
 
-  const phang = React.useMemo(() => lamPhang(cats), [cats]);
+  const flatCategories = React.useMemo(() => flatten(cats), [cats]);
 
-  async function gui(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
@@ -178,16 +178,16 @@ function TaoSanPham({
         category_id: catID,
         name: name.trim(),
         slug: slug.trim(),
-        product_type: loai,
-        gender_target: gioi,
-        description: moTa.trim() || undefined,
-        material_composition: chatLieu.trim() || undefined,
-        images: anh
+        product_type: productType,
+        gender_target: gender,
+        description: description.trim() || undefined,
+        material_composition: material.trim() || undefined,
+        images: image
           .split("\n")
           .map((x) => x.trim())
           .filter(Boolean),
       });
-      onXong();
+      onDone();
     } catch (err) {
       setError(isApiError(err) ? err.message : "Không tạo được sản phẩm");
       setBusy(false);
@@ -205,7 +205,7 @@ function TaoSanPham({
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <form onSubmit={gui}>
+      <form onSubmit={submit}>
         <Field label="Thương hiệu" htmlFor="th">
           <Select
             id="th"
@@ -236,9 +236,9 @@ function TaoSanPham({
             required
           >
             <option value="">— chọn danh mục —</option>
-            {phang.map((c) => (
+            {flatCategories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.nhan}
+                {c.label}
               </option>
             ))}
           </Select>
@@ -252,7 +252,7 @@ function TaoSanPham({
               setName(e.target.value);
               // Slug tự sinh cho tới khi người dùng tự sửa. Bắt gõ tay một
               // chuỗi không dấu là bước dễ bỏ nhất của cả biểu mẫu.
-              if (!slugTuTay) setSlug(slugTu(e.target.value));
+              if (!slugEdited) setSlug(slugFrom(e.target.value));
             }}
             required
           />
@@ -267,7 +267,7 @@ function TaoSanPham({
             id="slug"
             value={slug}
             onChange={(e) => {
-              setSlugTuTay(true);
+              setSlugEdited(true);
               setSlug(e.target.value);
             }}
             required
@@ -275,20 +275,20 @@ function TaoSanPham({
         </Field>
 
         <Field label="Loại" htmlFor="loai">
-          <Select id="loai" value={loai} onChange={(e) => setLoai(e.target.value)}>
-            {LOAI_SAN_PHAM.map((x) => (
-              <option key={x.ma} value={x.ma}>
-                {x.nhan}
+          <Select id="loai" value={productType} onChange={(e) => setProductType(e.target.value)}>
+            {PRODUCT_TYPES.map((x) => (
+              <option key={x.code} value={x.code}>
+                {x.label}
               </option>
             ))}
           </Select>
         </Field>
 
         <Field label="Dành cho" htmlFor="gioi">
-          <Select id="gioi" value={gioi} onChange={(e) => setGioi(e.target.value)}>
-            {GIOI_TINH.map((x) => (
-              <option key={x.ma} value={x.ma}>
-                {x.nhan}
+          <Select id="gioi" value={gender} onChange={(e) => setGender(e.target.value)}>
+            {GENDERS.map((x) => (
+              <option key={x.code} value={x.code}>
+                {x.label}
               </option>
             ))}
           </Select>
@@ -297,8 +297,8 @@ function TaoSanPham({
         <Field label="Mô tả" htmlFor="mota">
           <Textarea
             id="mota"
-            value={moTa}
-            onChange={(e) => setMoTa(e.target.value)}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
             rows={3}
           />
         </Field>
@@ -310,8 +310,8 @@ function TaoSanPham({
         >
           <Input
             id="cl"
-            value={chatLieu}
-            onChange={(e) => setChatLieu(e.target.value)}
+            value={material}
+            onChange={(e) => setMaterial(e.target.value)}
           />
         </Field>
 
@@ -330,8 +330,8 @@ function TaoSanPham({
         >
           <Textarea
             id="anh"
-            value={anh}
-            onChange={(e) => setAnh(e.target.value)}
+            value={image}
+            onChange={(e) => setImage(e.target.value)}
             rows={3}
             placeholder="https://cdn.example.com/anh-1.jpg"
           />
@@ -341,7 +341,7 @@ function TaoSanPham({
           <Button type="submit" disabled={busy}>
             Tạo nháp
           </Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={onHuy}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
             Hủy
           </Button>
         </p>
@@ -351,17 +351,17 @@ function TaoSanPham({
 }
 
 /** Cây danh mục → danh sách phẳng có thụt lề, giữ quan hệ cha–con. */
-function lamPhang(cats: Cat[], sau = 0): { id: string; nhan: string }[] {
-  const ra: { id: string; nhan: string }[] = [];
+function flatten(cats: Cat[], depth = 0): { id: string; label: string }[] {
+  const out: { id: string; label: string }[] = [];
   for (const c of cats) {
-    ra.push({ id: c.id!, nhan: `${"— ".repeat(sau)}${c.name}` });
-    const con = (c.children ?? []) as Cat[];
-    if (con.length) ra.push(...lamPhang(con, sau + 1));
+    out.push({ id: c.id!, label: `${"— ".repeat(depth)}${c.name}` });
+    const children = (c.children ?? []) as Cat[];
+    if (children.length) out.push(...flatten(children, depth + 1));
   }
-  return ra;
+  return out;
 }
 
-function DanhSach({ rows, onDoi }: { rows: Product[]; onDoi: () => void }) {
+function ProductTable({ rows, onChange }: { rows: Product[]; onChange: () => void }) {
   if (rows.length === 0) {
     return <p className="muted">Chưa có sản phẩm nào.</p>;
   }
@@ -369,23 +369,23 @@ function DanhSach({ rows, onDoi }: { rows: Product[]; onDoi: () => void }) {
     <section>
       <h2>Đã có</h2>
       {rows.map((p) => (
-        <Dong key={p.id} p={p} onDoi={onDoi} />
+        <ProductRow key={p.id} p={p} onChange={onChange} />
       ))}
     </section>
   );
 }
 
-function Dong({ p, onDoi }: { p: Product; onDoi: () => void }) {
+function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
   const { api } = useSession();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  async function guiDuyet() {
+  async function submitForReview() {
     setBusy(true);
     setError(null);
     try {
       await submitMyProduct(api, p.id!);
-      onDoi();
+      onChange();
     } catch (e) {
       // Backend nói THIẾU GÌ ("Sản phẩm chưa có ảnh nào", "chưa có biến
       // thể nào"). Hiện nguyên văn: đó là danh sách việc cần làm.
@@ -418,14 +418,14 @@ function Dong({ p, onDoi }: { p: Product; onDoi: () => void }) {
       {error && <Alert tone="danger">{error}</Alert>}
 
       {(p.status === "DRAFT" || p.status === "ACTIVE") && (
-        <SuaNhap p={p} onDoi={onDoi} />
+        <EditProduct p={p} onChange={onChange} />
       )}
 
-      <BienThe p={p} onDoi={onDoi} />
+      <Variants p={p} onChange={onChange} />
 
       {p.status === "DRAFT" && (
         <p>
-          <Button disabled={busy} onClick={() => void guiDuyet()}>
+          <Button disabled={busy} onClick={() => void submitForReview()}>
             Gửi duyệt
           </Button>
           <span className="muted">
@@ -454,37 +454,37 @@ function Dong({ p, onDoi }: { p: Product; onDoi: () => void }) {
  * người kiểm duyệt đã xem, hoặc thứ khách đang nhìn. Backend từ chối;
  * giao diện không mời.
  */
-function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
+function Variants({ p, onChange }: { p: Product; onChange: () => void }) {
   const { api } = useSession();
   const vs = p.variants ?? [];
-  const [mo, setMo] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [mau, setMau] = React.useState("");
+  const [color, setColor] = React.useState("");
   const [size, setSize] = React.useState("");
-  const [ma, setMa] = React.useState("");
-  const [maTuTay, setMaTuTay] = React.useState(false);
+  const [code, setCode] = React.useState("");
+  const [codeEdited, setCodeEdited] = React.useState(false);
 
-  function datGoiY(m: string, s: string) {
-    if (!maTuTay) setMa(maSKUGoiY(p.slug ?? "", m, s));
+  function applySuggestion(m: string, s: string) {
+    if (!codeEdited) setCode(suggestSkuCode(p.slug ?? "", m, s));
   }
 
-  async function them(e: React.FormEvent) {
+  async function addVariant(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       await addMyProductVariant(api, p.id!, {
-        attributes: { [KHOA_MAU]: mau.trim(), [KHOA_SIZE]: size.trim() },
-        skus: [{ sku_code: ma.trim() }],
+        attributes: { [COLOR_KEY]: color.trim(), [SIZE_KEY]: size.trim() },
+        skus: [{ sku_code: code.trim() }],
       });
-      setMau("");
+      setColor("");
       setSize("");
-      setMa("");
-      setMaTuTay(false);
-      setMo(false);
-      onDoi();
+      setCode("");
+      setCodeEdited(false);
+      setOpen(false);
+      onChange();
     } catch (err) {
       // Backend từ chối tổ hợp TRÙNG (409) và mã SKU đã có người dùng.
       // Hiện nguyên văn: cả hai đều là việc nhà bán sửa được ngay.
@@ -513,7 +513,7 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
         <ul className="lines">
           {vs.map((v) => (
             <li key={v.id} className="line">
-              <div>{moTaBienThe(v.attributes)}</div>
+              <div>{describeVariant(v.attributes)}</div>
               <div className="muted">
                 {(v.skus ?? []).map((s) => s.sku_code).join(" · ") || "—"}
               </div>
@@ -522,25 +522,25 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
         </ul>
       )}
 
-      {p.status === "DRAFT" && !mo && (
+      {p.status === "DRAFT" && !open && (
         <p>
-          <Button variant="secondary" onClick={() => setMo(true)}>
+          <Button variant="secondary" onClick={() => setOpen(true)}>
             Thêm biến thể
           </Button>
         </p>
       )}
 
-      {p.status === "DRAFT" && mo && (
-        <form onSubmit={them}>
+      {p.status === "DRAFT" && open && (
+        <form onSubmit={addVariant}>
           {error && <Alert tone="danger">{error}</Alert>}
 
           <Field label="Màu" htmlFor={`mau-${p.id}`}>
             <Input
               id={`mau-${p.id}`}
-              value={mau}
+              value={color}
               onChange={(e) => {
-                setMau(e.target.value);
-                datGoiY(e.target.value, size);
+                setColor(e.target.value);
+                applySuggestion(e.target.value, size);
               }}
               placeholder="Đen"
               required
@@ -557,7 +557,7 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
               value={size}
               onChange={(e) => {
                 setSize(e.target.value);
-                datGoiY(mau, e.target.value);
+                applySuggestion(color, e.target.value);
               }}
               placeholder="M"
               required
@@ -571,10 +571,10 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
           >
             <Input
               id={`sku-${p.id}`}
-              value={ma}
+              value={code}
               onChange={(e) => {
-                setMaTuTay(true);
-                setMa(e.target.value);
+                setCodeEdited(true);
+                setCode(e.target.value);
               }}
               required
             />
@@ -588,7 +588,7 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
               type="button"
               variant="secondary"
               disabled={busy}
-              onClick={() => setMo(false)}
+              onClick={() => setOpen(false)}
             >
               Hủy
             </Button>
@@ -621,13 +621,13 @@ function BienThe({ p, onDoi }: { p: Product; onDoi: () => void }) {
  * đổi ở đây là cửa sau qua hàng rào chống hàng giả. Máy chủ từ chối; giao
  * diện không mời.
  */
-function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
+function EditProduct({ p, onChange }: { p: Product; onChange: () => void }) {
   const { api } = useSession();
-  const [mo, setMo] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const goc = React.useMemo(
+  const initial = React.useMemo(
     () => ({
       name: p.name ?? "",
       description: p.description ?? "",
@@ -638,23 +638,23 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
     }),
     [p],
   );
-  const [f, setF] = React.useState(goc);
+  const [f, setF] = React.useState(initial);
 
   // Mở lại biểu mẫu thì bắt đầu từ giá trị MỚI NHẤT, không phải giá trị
   // của lần mở trước — danh sách đã tải lại sau mỗi lần lưu.
   React.useEffect(() => {
-    if (!mo) setF(goc);
-  }, [goc, mo]);
+    if (!open) setF(initial);
+  }, [initial, open]);
 
-  function doi(k: keyof typeof goc) {
+  function change(k: keyof typeof initial) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setF({ ...f, [k]: e.target.value });
   }
 
-  async function luu(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
 
-    const than: Record<string, unknown> = {};
+    const body: Record<string, unknown> = {};
     for (const k of [
       "name",
       "description",
@@ -662,25 +662,25 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
       "care_instructions",
       "origin_country",
     ] as const) {
-      if (f[k].trim() !== goc[k].trim()) than[k] = f[k].trim();
+      if (f[k].trim() !== initial[k].trim()) body[k] = f[k].trim();
     }
-    if (f.images !== goc.images) {
-      than.images = f.images
+    if (f.images !== initial.images) {
+      body.images = f.images
         .split("\n")
         .map((x) => x.trim())
         .filter(Boolean);
     }
-    if (Object.keys(than).length === 0) {
-      setMo(false);
+    if (Object.keys(body).length === 0) {
+      setOpen(false);
       return;
     }
 
     setBusy(true);
     setError(null);
     try {
-      await updateMyProduct(api, p.id!, than);
-      setMo(false);
-      onDoi();
+      await updateMyProduct(api, p.id!, body);
+      setOpen(false);
+      onChange();
     } catch (err) {
       setError(isApiError(err) ? err.message : "Không lưu được");
     } finally {
@@ -688,15 +688,15 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
     }
   }
 
-  const dangBan = p.status === "ACTIVE";
+  const isActive = p.status === "ACTIVE";
 
-  if (!mo) {
+  if (!open) {
     return (
       <p>
-        <Button variant="secondary" onClick={() => setMo(true)}>
+        <Button variant="secondary" onClick={() => setOpen(true)}>
           Sửa thông tin
         </Button>
-        {dangBan && (
+        {isActive && (
           <span className="muted">
             {" "}
             Sửa hàng đang bán sẽ đưa nó về hàng chờ duyệt.
@@ -707,7 +707,7 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
   }
 
   return (
-    <form onSubmit={luu}>
+    <form onSubmit={save}>
       {error && <Alert tone="danger">{error}</Alert>}
 
       {/*
@@ -715,7 +715,7 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
         xác nhận sau khi bấm Lưu. Người ta đọc trước khi gõ, không đọc
         trước khi bấm.
       */}
-      {dangBan && (
+      {isActive && (
         <Alert tone="warning">
           Sản phẩm này <strong>đang bán</strong>. Lưu thay đổi sẽ đưa nó về
           hàng chờ duyệt và <strong>tạm ẩn khỏi cửa hàng</strong> cho tới
@@ -723,13 +723,13 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
         </Alert>
       )}
       <Field label="Tên sản phẩm" htmlFor={`s-ten-${p.id}`}>
-        <Input id={`s-ten-${p.id}`} value={f.name} onChange={doi("name")} required />
+        <Input id={`s-ten-${p.id}`} value={f.name} onChange={change("name")} required />
       </Field>
       <Field label="Mô tả" htmlFor={`s-mota-${p.id}`}>
         <Textarea
           id={`s-mota-${p.id}`}
           value={f.description}
-          onChange={doi("description")}
+          onChange={change("description")}
           rows={3}
         />
       </Field>
@@ -737,21 +737,21 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
         <Input
           id={`s-cl-${p.id}`}
           value={f.material_composition}
-          onChange={doi("material_composition")}
+          onChange={change("material_composition")}
         />
       </Field>
       <Field label="Hướng dẫn bảo quản" htmlFor={`s-bq-${p.id}`}>
         <Input
           id={`s-bq-${p.id}`}
           value={f.care_instructions}
-          onChange={doi("care_instructions")}
+          onChange={change("care_instructions")}
         />
       </Field>
       <Field label="Xuất xứ" htmlFor={`s-xx-${p.id}`}>
         <Input
           id={`s-xx-${p.id}`}
           value={f.origin_country}
-          onChange={doi("origin_country")}
+          onChange={change("origin_country")}
         />
       </Field>
       <Field
@@ -762,19 +762,19 @@ function SuaNhap({ p, onDoi }: { p: Product; onDoi: () => void }) {
         <Textarea
           id={`s-anh-${p.id}`}
           value={f.images}
-          onChange={doi("images")}
+          onChange={change("images")}
           rows={3}
         />
       </Field>
       <p className="actions">
         <Button type="submit" disabled={busy}>
-          {dangBan ? "Lưu và gửi duyệt lại" : "Lưu"}
+          {isActive ? "Lưu và gửi duyệt lại" : "Lưu"}
         </Button>
         <Button
           type="button"
           variant="secondary"
           disabled={busy}
-          onClick={() => setMo(false)}
+          onClick={() => setOpen(false)}
         >
           Hủy
         </Button>

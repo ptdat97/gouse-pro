@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from "./error";
-import { maLuotTruyCap } from "./visit";
+import { getVisitId } from "./visit";
 
 /**
  * Client gọi API Go backend.
@@ -164,8 +164,8 @@ export class ApiClient {
     // một chỗ quên gắn là một bước của phễu biến mất (ADR-0020).
     //
     // Rỗng thì không gửi: backend để trống trường phiên thay vì bịa mã.
-    const luot = maLuotTruyCap();
-    if (luot) headers["X-Visit-Id"] = luot;
+    const visitId = getVisitId();
+    if (visitId) headers["X-Visit-Id"] = visitId;
     if (this.accessToken) {
       headers["Authorization"] = `Bearer ${this.accessToken}`;
     }

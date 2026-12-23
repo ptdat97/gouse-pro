@@ -1,9 +1,9 @@
 "use client";
 
-import type { NhomMau } from "@fc/api-client";
+import type { ColorFamily } from "@fc/api-client";
 import * as React from "react";
 
-import { NHOM_MAU, nhomMauHienThi } from "@/lib/color";
+import { COLOR_FAMILIES, displayColorFamilies } from "@/lib/color";
 
 /**
  * Bộ lọc theo NHÓM màu.
@@ -26,17 +26,17 @@ import { NHOM_MAU, nhomMauHienThi } from "@/lib/color";
  * `aria-pressed` nói trạng thái bật/tắt cho trình đọc màn hình, vì đây là
  * nút GIỮ trạng thái chứ không phải nút hành động một lần.
  */
-export function BoLocMau({
-  dangChon,
-  onDoi,
+export function ColorFilter({
+  selected,
+  onChange,
 }: {
-  dangChon: NhomMau[];
-  onDoi: (moi: NhomMau[]) => void;
+  selected: ColorFamily[];
+  onChange: (next: ColorFamily[]) => void;
 }) {
-  const daChon = React.useMemo(() => new Set(dangChon), [dangChon]);
+  const selectedSet = React.useMemo(() => new Set(selected), [selected]);
 
-  function bat(m: NhomMau) {
-    onDoi(daChon.has(m) ? dangChon.filter((x) => x !== m) : [...dangChon, m]);
+  function toggle(m: ColorFamily) {
+    onChange(selectedSet.has(m) ? selected.filter((x) => x !== m) : [...selected, m]);
   }
 
   return (
@@ -51,30 +51,30 @@ export function BoLocMau({
           Một nút "Xóa lọc" luôn hiện trong lúc không có bộ lọc nào là một
           nút không làm gì — và khách bấm thử để xem nó làm gì.
         */}
-        {dangChon.length > 0 && (
-          <button type="button" className="loc__xoa" onClick={() => onDoi([])}>
-            Xóa ({dangChon.length})
+        {selected.length > 0 && (
+          <button type="button" className="loc__xoa" onClick={() => onChange([])}>
+            Xóa ({selected.length})
           </button>
         )}
       </div>
 
       <ul className="mau-list">
-        {nhomMauHienThi().map((m) => {
-          const chon = daChon.has(m);
+        {displayColorFamilies().map((m) => {
+          const isSelected = selectedSet.has(m);
           return (
             <li key={m}>
               <button
                 type="button"
-                className={`mau${chon ? " mau--chon" : ""}`}
-                aria-pressed={chon}
-                onClick={() => bat(m)}
+                className={`mau${isSelected ? " mau--chon" : ""}`}
+                aria-pressed={isSelected}
+                onClick={() => toggle(m)}
               >
                 <span
                   className="mau__o"
-                  style={{ background: NHOM_MAU[m].o }}
+                  style={{ background: COLOR_FAMILIES[m].swatch }}
                   aria-hidden="true"
                 />
-                {NHOM_MAU[m].nhan}
+                {COLOR_FAMILIES[m].label}
               </button>
             </li>
           );

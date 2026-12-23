@@ -1462,7 +1462,7 @@ hồ hiện **"00:00"**.
 Khách đọc "Hàng được giữ cho bạn trong 00:00" rồi vẫn bấm tiếp được, và
 không biết tin cái nào.
 
-**Sửa ở gốc, không vá triệu chứng:** thêm `msConLai()` trả `number | null`
+**Sửa ở gốc, không vá triệu chứng:** thêm `msRemaining()` trả `number | null`
 làm nguồn DUY NHẤT; cả đồng hồ, cờ hết hạn và lớp "sắp hết giờ" cùng đọc
 nó. Hai chỗ tự tính riêng thì chúng bất đồng được — và đã bất đồng.
 
@@ -1497,7 +1497,7 @@ lần nữa — và giờ có **hai** món trong giỏ.
 Đúng hình dạng lỗi "đọc-rồi-ghi" ở backend, chỉ khác là cuộc đua nằm giữa
 hai phản hồi MẠNG chứ không phải hai giao dịch database.
 
-**Sửa:** `ThuTuLuot` — chỉ nhận kết quả của lượt mới nhất. Tách khỏi
+**Sửa:** `RequestSequence` — chỉ nhận kết quả của lượt mới nhất. Tách khỏi
 component có chủ ý: quy tắc là logic thuần, kiểm được không cần dựng cây
 React.
 
@@ -2948,7 +2948,7 @@ muộn chúng lệch nhau", rồi enum lại đi ngược.
 
 **Và cài nó sẽ THÊM một kiểu hỏng chưa từng có.** Event chết sau 5 lần thử
 là bị `dead_lettered_at` vĩnh viễn. Một `inventory.replenished` chết thì
-offer kẹt `OUT_OF_STOCK`, mà `IsSellable = o.IsSellable() && coHang` nên
+offer kẹt `OUT_OF_STOCK`, mà `IsSellable = o.IsSellable() && inStock` nên
 offer thành KHÔNG BÁN ĐƯỢC dù kho đầy hàng — nhà bán mất doanh thu, không
 lỗi nào báo. Hôm nay điều đó không thể xảy ra.
 
@@ -3017,7 +3017,7 @@ tra, tức hỏi database hai lần cùng một câu trong cùng một request �
 
 - Trả `toSellerOffer` về `status == ACTIVE` → bài API đỏ ở CẢ hai kịch bản
   hết hàng và đình chỉ.
-- Trả `ListProductOffers` về `IsSellable() && coHang` → đỏ ở kịch bản đình
+- Trả `ListProductOffers` về `IsSellable() && inStock` → đỏ ở kịch bản đình
   chỉ, và đỏ từ phía NGƯỢC LẠI: lần này nhà bán nói `false` còn khách nói
   `true`. Bất biến bắt được lỗi từ cả hai đầu.
 - Bỏ `is_sellable` khỏi huy hiệu Seller Center → bài đơn vị TS đỏ.
@@ -5866,9 +5866,9 @@ gì nói cho người sửa biết.
 #### Sửa
 
 Đặc tả liệt kê đủ chín vai trò, bỏ `OPS_CONTENT`. `@fc/api-client` xuất
-`VaiTro = AdminMe["roles"][number]` — SUY RA từ hợp đồng chứ không chép
+`AdminRole = AdminMe["roles"][number]` — SUY RA từ hợp đồng chứ không chép
 lại, vì một bản sao thứ hai của danh sách chín chuỗi sẽ lệch. Hai ứng dụng
-bỏ `as never` và nhận `VaiTro[]`.
+bỏ `as never` và nhận `AdminRole[]`.
 
 **Kiểm chứng bằng cách phá:** gõ `OPS_MERCHANDISNG` (thiếu chữ I) vào NAV
 của admin → `error TS2820 … Did you mean "OPS_MERCHANDISING"?`. Trước đó,
@@ -6070,7 +6070,7 @@ huống khác hẳn nhau, nên nhãn và màu tính từ CẢ HAI trường thay
 
 #### Một bài test xanh khi xóa dòng nó sinh ra để giữ
 
-`slugTu` bỏ dấu tiếng Việt bằng `normalize("NFD")`, cộng hai phép thay tay
+`slugFrom` bỏ dấu tiếng Việt bằng `normalize("NFD")`, cộng hai phép thay tay
 cho "đ"/"Đ" — hai chữ này KHÔNG phải "d" kèm dấu nên NFD không tách được.
 
 Bài test đầu chỉ có "Đầm dự tiệc" (Đ hoa). Xóa hẳn phép thay chữ "đ"
@@ -6893,7 +6893,7 @@ Bộ lọc ở URL (`?color=BLACK,WHITE`), không ở `useState`. Ba thứ chỉ
 trạng thái nằm ở URL: gửi link kèm đúng bộ lọc, bấm Back quay lại lựa chọn
 trước, tải lại không mất gì.
 
-Nhãn màu khai là `Record<NhomMau, …>` với `NhomMau` suy từ đặc tả, nên
+Nhãn màu khai là `Record<ColorFamily, …>` với `ColorFamily` suy từ đặc tả, nên
 thêm một nhóm màu vào đặc tả mà quên nhãn là `typecheck` ĐỎ — không phải
 một ô trống khách nhìn thấy trước. Đây là lý do KHÔNG viết bài test kiểu
 "mọi nhóm đều có nhãn": nó sẽ là một danh sách chép tay thứ hai, đúng thứ

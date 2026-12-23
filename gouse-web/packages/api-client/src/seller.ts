@@ -263,7 +263,7 @@ export function getMySettlement(
 export type MyPerformance = Ok<operations["getMyPerformance"]>;
 
 /** Ba kỳ hợp lệ — backend từ chối mọi giá trị khác. */
-export type KyHieuSuat = "LAST_7_DAYS" | "LAST_30_DAYS" | "LAST_90_DAYS";
+export type PerformancePeriod = "LAST_7_DAYS" | "LAST_30_DAYS" | "LAST_90_DAYS";
 
 /**
  * Chỉ số hiệu suất gian hàng.
@@ -275,11 +275,11 @@ export type KyHieuSuat = "LAST_7_DAYS" | "LAST_30_DAYS" | "LAST_90_DAYS";
  */
 export function getMyPerformance(
   api: ApiClient,
-  ky?: KyHieuSuat,
+  period?: PerformancePeriod,
 ): Promise<MyPerformance> {
   return api.get<MyPerformance>(
     "/api/v1/seller/performance",
-    ky ? { period: ky } : undefined,
+    period ? { period: period } : undefined,
   );
 }
 

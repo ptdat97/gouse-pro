@@ -47,8 +47,8 @@ test("trạng thái LẠ rơi về trung tính, không làm crash", () => {
  * nút hiện sai trạng thái nghĩa là người vận hành bấm rồi nhận 409 — họ sẽ
  * nghĩ hệ thống lỗi.
  */
-function nutCuaTrangThai(status: string, thucChi: number): string | null {
-  if (status === "DRAFT") return thucChi > 0 ? "Chốt" : "Chốt (mờ)";
+function buttonForStatus(status: string, netPaid: number): string | null {
+  if (status === "DRAFT") return netPaid > 0 ? "Chốt" : "Chốt (mờ)";
   if (status === "CONFIRMED") return "Đã chuyển tiền";
   return null;
 }
@@ -58,7 +58,7 @@ test("PAID KHÔNG có nút nào", () => {
    * Vòng đời đã hết. Một nút không làm gì là một nút người dùng sẽ bấm rồi
    * không hiểu vì sao im lặng.
    */
-  expect(nutCuaTrangThai("PAID", 270000)).toBeNull();
+  expect(buttonForStatus("PAID", 270000)).toBeNull();
 });
 
 test("mỗi trạng thái có ĐÚNG MỘT nút, không có nút làm cả hai bước", () => {
@@ -67,8 +67,8 @@ test("mỗi trạng thái có ĐÚNG MỘT nút, không có nút làm cả hai b
    * nhà bán, bước hai là lúc tiền rời nền tảng. Một nút "Duyệt và chi" gộp
    * chúng lại sẽ bỏ mất chỗ soát con số.
    */
-  expect(nutCuaTrangThai("DRAFT", 270000)).toBe("Chốt");
-  expect(nutCuaTrangThai("CONFIRMED", 270000)).toBe("Đã chuyển tiền");
+  expect(buttonForStatus("DRAFT", 270000)).toBe("Chốt");
+  expect(buttonForStatus("CONFIRMED", 270000)).toBe("Đã chuyển tiền");
 });
 
 test("đợt không có số dương thì nút chốt phải MỜ, không để bấm rồi nhận lỗi", () => {
@@ -79,5 +79,5 @@ test("đợt không có số dương thì nút chốt phải MỜ, không để 
    * Để nút sáng rồi trả lỗi là bắt người vận hành học quy tắc bằng cách gặp
    * lỗi — mà đây là màn hình tiền.
    */
-  expect(nutCuaTrangThai("DRAFT", 0)).toBe("Chốt (mờ)");
+  expect(buttonForStatus("DRAFT", 0)).toBe("Chốt (mờ)");
 });

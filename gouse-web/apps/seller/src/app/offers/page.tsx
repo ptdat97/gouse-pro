@@ -50,7 +50,7 @@ function Offers() {
   /**
    * load nạp lại danh sách.
    *
-   * `dauTien` phân biệt LẦN ĐẦU với các lần làm mới sau đó, và đó không
+   * `firstPage` phân biệt LẦN ĐẦU với các lần làm mới sau đó, và đó không
    * phải chuyện thẩm mỹ. Nếu mọi lần nạp đều bật cờ `loading`, cả danh
    * sách bị thay bằng chữ "Đang tải…" — nghĩa là mọi thẻ offer bị THÁO
    * khỏi cây React, kéo theo trạng thái cục bộ của chúng.
@@ -60,8 +60,8 @@ function Offers() {
    * xác nhận nào cho một thao tác ĐÃ THÀNH CÔNG — trên mạng chậm họ sẽ
    * bấm lại, và lần này họ đang đoán.
    */
-  const load = React.useCallback(async (dauTien = false) => {
-    if (dauTien) setLoading(true);
+  const load = React.useCallback(async (firstPage = false) => {
+    if (firstPage) setLoading(true);
     setError(null);
     try {
       const res = await listMyOffers(api);
@@ -69,7 +69,7 @@ function Offers() {
     } catch (e) {
       setError(isApiError(e) ? e.message : "Không tải được danh sách");
     } finally {
-      if (dauTien) setLoading(false);
+      if (firstPage) setLoading(false);
     }
   }, [api]);
 

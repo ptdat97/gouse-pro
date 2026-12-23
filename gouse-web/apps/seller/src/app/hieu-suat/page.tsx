@@ -3,7 +3,7 @@
 import {
   getMyPerformance,
   isApiError,
-  type KyHieuSuat,
+  type PerformancePeriod,
   type MyPerformance,
 } from "@fc/api-client";
 import { Alert, Badge, Button } from "@fc/ui";
@@ -11,13 +11,13 @@ import * as React from "react";
 
 import { Shell } from "@/components/shell";
 import {
-  chiSoGiaTri,
-  chiSoNguong,
-  chiSoNhan,
-  chiSoTone,
-  chiSoTrangThaiNhan,
-  chiSoYNghia,
-  KY,
+  metricValue,
+  metricThreshold,
+  metricLabel,
+  metricTone,
+  metricStatusLabel,
+  metricMeaning,
+  PERIODS,
 } from "@/lib/performance";
 import { useSession } from "@/lib/session";
 
@@ -51,48 +51,48 @@ export default function PerformancePage() {
 
 function Performance() {
   const { api } = useSession();
-  const [ky, setKy] = React.useState<KyHieuSuat>("LAST_30_DAYS");
+  const [period, setPeriod] = React.useState<PerformancePeriod>("LAST_30_DAYS");
   const [data, setData] = React.useState<MyPerformance | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    let huy = false;
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    getMyPerformance(api, ky)
+    getMyPerformance(api, period)
       .then((d) => {
-        if (!huy) setData(d);
+        if (!cancelled) setData(d);
       })
       .catch((e) => {
-        if (!huy) {
+        if (!cancelled) {
           setError(isApiError(e) ? e.message : "Không tải được chỉ số");
         }
       })
       .finally(() => {
-        if (!huy) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
     return () => {
-      huy = true;
+      cancelled = true;
     };
-  }, [api, ky]);
+  }, [api, period]);
 
   const metrics = data?.metrics ?? [];
-  const chuaDo = data?.not_measured ?? [];
+  const notMeasured = data?.not_measured ?? [];
 
   return (
     <div>
       <h1>Hiệu suất gian hàng</h1>
 
       <p className="toolbar">
-        {KY.map((k) => (
+        {PERIODS.map((k) => (
           <Button
-            key={k.ma}
-            variant={k.ma === ky ? "primary" : "secondary"}
+            key={k.code}
+            variant={k.code === period ? "primary" : "secondary"}
             disabled={loading}
-            onClick={() => setKy(k.ma)}
+            onClick={() => setPeriod(k.code)}
           >
-            {k.nhan}
+            {k.label}
           </Button>
         ))}
       </p>
@@ -114,21 +114,21 @@ function Performance() {
             </Alert>
           )}
 
-          <CoSoChamDiem
+          <ScoringBasis
             sampleSize={data.sample_size}
-            slaGio={data.shipping_sla_hours}
+            slaHours={data.shipping_sla_hours}
           />
 
           {metrics.length > 0 && (
             <section>
               <h2>Chỉ số đang được chấm</h2>
               {metrics.map((m) => (
-                <ChiSo key={m.name} m={m} />
+                <MetricCard key={m.name} m={m} />
               ))}
             </section>
           )}
 
-          <ChuaCham rows={chuaDo} />
+          <UnmeasuredList rows={notMeasured} />
         </>
       )}
     </div>
@@ -141,12 +141,12 @@ function Performance() {
  * Đặt TRƯỚC bảng chỉ số, không phải chú thích cuối trang: nhà bán cần biết
  * mẫu là bao nhiêu trước khi đọc một tỷ lệ, không phải sau.
  */
-function CoSoChamDiem({
+function ScoringBasis({
   sampleSize,
-  slaGio,
+  slaHours,
 }: {
   sampleSize: number | undefined;
-  slaGio: number | undefined;
+  slaHours: number | undefined;
 }) {
   return (
     <section className="panel">
@@ -172,7 +172,7 @@ function CoSoChamDiem({
             </div>
           </div>
           <div>
-            <strong>{slaGio ?? "—"} giờ</strong>
+            <strong>{slaHours ?? "—"} giờ</strong>
           </div>
         </li>
       </ul>
@@ -182,13 +182,13 @@ function CoSoChamDiem({
 
 type Metric = NonNullable<MyPerformance["metrics"]>[number];
 
-function ChiSo({ m }: { m: Metric }) {
+function MetricCard({ m }: { m: Metric }) {
   return (
     <section className="panel">
       <p>
-        <strong>{chiSoNhan(m.name)}</strong>{" "}
-        <Badge tone={chiSoTone(m.status)}>
-          {chiSoTrangThaiNhan(m.status)}
+        <strong>{metricLabel(m.name)}</strong>{" "}
+        <Badge tone={metricTone(m.status)}>
+          {metricStatusLabel(m.status)}
         </Badge>
       </p>
 
@@ -196,7 +196,7 @@ function ChiSo({ m }: { m: Metric }) {
         <li className="line">
           <div>Giá trị của bạn</div>
           <div>
-            <strong>{chiSoGiaTri(m.name, m.value)}</strong>
+            <strong>{metricValue(m.name, m.value)}</strong>
           </div>
         </li>
         {/*
@@ -206,16 +206,16 @@ function ChiSo({ m }: { m: Metric }) {
         */}
         <li className="line">
           <div>Ngưỡng đang áp dụng</div>
-          <div>{chiSoNguong(m.name, m.threshold)}</div>
+          <div>{metricThreshold(m.name, m.threshold)}</div>
         </li>
       </ul>
 
-      {chiSoYNghia(m.name) && <p className="muted">{chiSoYNghia(m.name)}</p>}
+      {metricMeaning(m.name) && <p className="muted">{metricMeaning(m.name)}</p>}
     </section>
   );
 }
 
-type ChuaDoRow = NonNullable<MyPerformance["not_measured"]>[number];
+type UnmeasuredRow = NonNullable<MyPerformance["not_measured"]>[number];
 
 /**
  * Chỉ số CHƯA chấm được — phần dễ bỏ nhất của trang này.
@@ -228,7 +228,7 @@ type ChuaDoRow = NonNullable<MyPerformance["not_measured"]>[number];
  * và đoán theo nội dung câu chữ là dựng một hợp đồng ngầm mà backend không
  * biết mình đã ký.
  */
-function ChuaCham({ rows }: { rows: ChuaDoRow[] }) {
+function UnmeasuredList({ rows }: { rows: UnmeasuredRow[] }) {
   if (rows.length === 0) return null;
 
   return (
@@ -242,7 +242,7 @@ function ChuaCham({ rows }: { rows: ChuaDoRow[] }) {
         {rows.map((c) => (
           <li key={c.name} className="line">
             <div>
-              <strong>{chiSoNhan(c.name)}</strong>
+              <strong>{metricLabel(c.name)}</strong>
               <div className="muted">{c.reason}</div>
             </div>
           </li>

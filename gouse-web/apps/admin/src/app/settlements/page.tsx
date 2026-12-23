@@ -52,7 +52,7 @@ export default function SettlementsPage() {
 /** Thao tác đang chờ xác nhận. */
 interface PendingAction {
   row: AdminSettlement;
-  buoc: "confirm" | "mark-paid";
+  step: "confirm" | "mark-paid";
 }
 
 function SettlementsView() {
@@ -67,11 +67,11 @@ function SettlementsView() {
   const [submitting, setSubmitting] = React.useState(false);
 
   const load = React.useCallback(
-    async (st: string) => {
+    async (nextStatus: string) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await listSettlements(api, { status: st || undefined });
+        const res = await listSettlements(api, { status: nextStatus || undefined });
         setRows(res.data ?? []);
       } catch (e) {
         setError(errorText(e));
@@ -95,9 +95,9 @@ function SettlementsView() {
       // lại nghĩa là một lần bấm thứ hai có chủ ý (sau khi sửa lý do) sẽ
       // nhận lại phản hồi cũ.
       const key = crypto.randomUUID();
-      const ky =
-        pending.buoc === "confirm" ? confirmSettlement : markSettlementPaid;
-      await ky(api, pending.row.id, reason, key);
+      const submitStep =
+        pending.step === "confirm" ? confirmSettlement : markSettlementPaid;
+      await submitStep(api, pending.row.id, reason, key);
       setPending(null);
       await load(status);
     } catch (e) {
@@ -140,16 +140,16 @@ function SettlementsView() {
     },
     {
       header: "Người ký",
-      cell: (r) => <NguoiKy row={r} />,
+      cell: (r) => <Signers row={r} />,
     },
     {
       header: "",
       cell: (r) => (
-        <NutKy
+        <SignButton
           row={r}
-          onKy={(buoc) => {
+          onSign={(step) => {
             setActionError(null);
-            setPending({ row: r, buoc });
+            setPending({ row: r, step });
           }}
         />
       ),
@@ -206,12 +206,12 @@ function SettlementsView() {
             if (!open) setPending(null);
           }}
           title={
-            pending.buoc === "confirm"
+            pending.step === "confirm"
               ? "Chốt đợt đối soát"
               : "Ghi nhận đã chuyển tiền"
           }
           warning={
-            pending.buoc === "confirm"
+            pending.step === "confirm"
               ? "Chốt xong là một CAM KẾT với nhà bán — số này sẽ hiện trên màn hình của họ."
               : "Bước này KHÔNG chuyển tiền. Chỉ bấm sau khi đã chuyển khoản xong."
           }
@@ -222,7 +222,7 @@ function SettlementsView() {
             </>
           }
           confirmLabel={
-            pending.buoc === "confirm" ? "Chốt đợt" : "Đã chuyển tiền"
+            pending.step === "confirm" ? "Chốt đợt" : "Đã chuyển tiền"
           }
           confirmTone="danger"
           serverError={actionError}
@@ -240,24 +240,24 @@ function SettlementsView() {
  * `PAID` không có nút: vòng đời đã hết, và một nút không làm gì là một nút
  * người dùng sẽ bấm rồi không hiểu vì sao im lặng.
  */
-function NutKy({
+function SignButton({
   row,
-  onKy,
+  onSign,
 }: {
   row: AdminSettlement;
-  onKy: (buoc: "confirm" | "mark-paid") => void;
+  onSign: (step: "confirm" | "mark-paid") => void;
 }) {
   if (row.status === "DRAFT") {
     // Đợt không có số dương KHÔNG chốt được — backend từ chối, nên nút phải
     // mờ chứ không để người vận hành bấm rồi nhận lỗi.
-    const chotDuoc = (row.net_amount?.amount ?? 0) > 0;
+    const canConfirm = (row.net_amount?.amount ?? 0) > 0;
     return (
       <Button
         type="button"
         variant="primary"
-        disabled={!chotDuoc}
-        title={chotDuoc ? undefined : "Không có số dương để chi trả"}
-        onClick={() => onKy("confirm")}
+        disabled={!canConfirm}
+        title={canConfirm ? undefined : "Không có số dương để chi trả"}
+        onClick={() => onSign("confirm")}
       >
         Chốt
       </Button>
@@ -265,7 +265,7 @@ function NutKy({
   }
   if (row.status === "CONFIRMED") {
     return (
-      <Button type="button" onClick={() => onKy("mark-paid")}>
+      <Button type="button" onClick={() => onSign("mark-paid")}>
         Đã chuyển tiền
       </Button>
     );
@@ -274,7 +274,7 @@ function NutKy({
 }
 
 /** Người ký của hai bước, mốc thời gian kèm theo. */
-function NguoiKy({ row }: { row: AdminSettlement }) {
+function Signers({ row }: { row: AdminSettlement }) {
   if (!row.confirmed_by && !row.paid_by) return <>—</>;
   return (
     <div className="muted">

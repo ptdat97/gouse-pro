@@ -633,6 +633,17 @@ tên lệnh `cmd/<tên>`        `dotai`, `doisoat`, `taotaikhoan`… người v�
   này nó làm lộ hai bài dẫm dữ liệu của nhau (`stockSample`). Đỏ sau khi đổi
   tên thì tìm chỗ dùng chung trạng thái, đừng chọn tên khác cho xanh.
 
+### Định danh TypeScript đã đổi (23/12/2026)
+
+Biến, hàm, kiểu và component trong `gouse-web/` sang tiếng Anh. Đổi bằng cây
+cú pháp của trình biên dịch, rồi đối chiếu cách nó phân giải từng định danh
+trước và sau: 20.062 định danh, 0 chỗ trỏ sang khai báo khác. Phép đối chiếu
+ấy bắt được thứ typecheck không bắt: tên mới bị một biến cùng tên, cùng kiểu
+ở phạm vi trong che mất.
+
+KHÔNG đổi: lớp CSS (`.mau`, `.lien-ket`) và `id` của phần tử HTML — là chuỗi,
+không phải định danh. Chưa có hàng rào nào gác định danh TypeScript.
+
 ### Tên DB đã đổi — migration 000062 (24/10/2026), rồi 000063–65
 
 ```text

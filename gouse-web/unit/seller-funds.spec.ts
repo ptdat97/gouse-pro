@@ -19,10 +19,10 @@ test("ba trạng thái của backend đều có nhãn tiếng Việt", () => {
    * chưa bao giờ có trong `domain.SettlementStatus` — nếu có ai thêm lại,
    * bài này không bắt được, nhưng `apicheck` và đặc tả nay đã khớp mã.
    */
-  for (const ma of ["DRAFT", "CONFIRMED", "PAID"]) {
-    const nhan = settlementStatusLabel(ma);
-    expect(nhan, `mã ${ma} chưa có nhãn`).not.toBe(ma);
-    expect(nhan.trim()).not.toBe("");
+  for (const code of ["DRAFT", "CONFIRMED", "PAID"]) {
+    const label = settlementStatusLabel(code);
+    expect(label, `mã ${code} chưa có nhãn`).not.toBe(code);
+    expect(label.trim()).not.toBe("");
   }
 });
 
@@ -34,9 +34,9 @@ test("DRAFT nói về TIỀN đang chờ duyệt, không phải về một bản
    * nhà bán, đợt này đã CHỐT SỐ và đang chờ nền tảng duyệt chi. Gọi là
    * "Nháp" khiến họ tưởng con số còn thay đổi được và không đối chiếu.
    */
-  const nhan = settlementStatusLabel("DRAFT");
-  expect(nhan.toLowerCase()).not.toContain("nháp");
-  expect(nhan.toLowerCase()).toContain("chờ");
+  const label = settlementStatusLabel("DRAFT");
+  expect(label.toLowerCase()).not.toContain("nháp");
+  expect(label.toLowerCase()).toContain("chờ");
 });
 
 test("chỉ ĐÃ CHUYỂN TIỀN mới là success", () => {

@@ -7,7 +7,7 @@ import {
   login as apiLogin,
   logout as apiLogout,
   type AdminMe,
-  type VaiTro,
+  type AdminRole,
 } from "@fc/api-client";
 import * as React from "react";
 
@@ -51,7 +51,7 @@ interface SessionValue {
    * sai một vai trò nay là lỗi biên dịch; trước đây nó âm thầm trả `false`
    * và mục menu biến mất mà không ai biết vì sao.
    */
-  hasRole: (...roles: VaiTro[]) => boolean;
+  hasRole: (...roles: AdminRole[]) => boolean;
 }
 
 const SessionContext = React.createContext<SessionValue | null>(null);

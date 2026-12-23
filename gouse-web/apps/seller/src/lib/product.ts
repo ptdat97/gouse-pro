@@ -21,9 +21,9 @@ type Tone = "neutral" | "success" | "warning" | "danger" | "info";
  */
 export function productStatusLabel(
   s: string | undefined,
-  lyDoTuChoi?: string | null,
+  rejectionReason?: string | null,
 ): string {
-  if (s === "DRAFT" && lyDoTuChoi) return "Bị trả về";
+  if (s === "DRAFT" && rejectionReason) return "Bị trả về";
   switch (s) {
     case "DRAFT":
       return "Nháp";
@@ -42,10 +42,10 @@ export function productStatusLabel(
 
 export function productTone(
   s: string | undefined,
-  lyDoTuChoi?: string | null,
+  rejectionReason?: string | null,
 ): Tone {
   // Bị trả về là việc CẦN LÀM: có lý do để đọc và có thể gửi lại ngay.
-  if (s === "DRAFT" && lyDoTuChoi) return "danger";
+  if (s === "DRAFT" && rejectionReason) return "danger";
   switch (s) {
     case "ACTIVE":
       return "success";
@@ -60,21 +60,21 @@ export function productTone(
   }
 }
 
-export const LOAI_SAN_PHAM = [
-  { ma: "TOP", nhan: "Áo" },
-  { ma: "BOTTOM", nhan: "Quần / chân váy" },
-  { ma: "DRESS", nhan: "Đầm" },
-  { ma: "OUTERWEAR", nhan: "Áo khoác" },
-  { ma: "SHOES", nhan: "Giày" },
-  { ma: "BAG", nhan: "Túi" },
-  { ma: "ACCESSORY", nhan: "Phụ kiện" },
+export const PRODUCT_TYPES = [
+  { code: "TOP", label: "Áo" },
+  { code: "BOTTOM", label: "Quần / chân váy" },
+  { code: "DRESS", label: "Đầm" },
+  { code: "OUTERWEAR", label: "Áo khoác" },
+  { code: "SHOES", label: "Giày" },
+  { code: "BAG", label: "Túi" },
+  { code: "ACCESSORY", label: "Phụ kiện" },
 ];
 
-export const GIOI_TINH = [
-  { ma: "WOMEN", nhan: "Nữ" },
-  { ma: "MEN", nhan: "Nam" },
-  { ma: "UNISEX", nhan: "Unisex" },
-  { ma: "KIDS", nhan: "Trẻ em" },
+export const GENDERS = [
+  { code: "WOMEN", label: "Nữ" },
+  { code: "MEN", label: "Nam" },
+  { code: "UNISEX", label: "Unisex" },
+  { code: "KIDS", label: "Trẻ em" },
 ];
 
 /**
@@ -93,8 +93,8 @@ export const GIOI_TINH = [
  * xử đúng cả "ê", "ư", "ộ" mà không cần bảng tra. Riêng "đ" không phải chữ
  * "d" kèm dấu nên phải thay riêng.
  */
-export function slugTu(ten: string): string {
-  return ten
+export function slugFrom(name: string): string {
+  return name
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/đ/g, "d")
@@ -114,8 +114,8 @@ export function slugTu(ten: string): string {
  * trị. Ràng buộc được cưỡng chế bằng hình dạng giao diện, không bằng một
  * dòng hướng dẫn mà ai cũng bỏ qua.
  */
-export const KHOA_MAU = "color";
-export const KHOA_SIZE = "size";
+export const COLOR_KEY = "color";
+export const SIZE_KEY = "size";
 
 /**
  * Gợi ý mã SKU từ slug sản phẩm và tổ hợp thuộc tính.
@@ -126,12 +126,12 @@ export const KHOA_SIZE = "size";
  *
  * Đây là GỢI Ý: sửa được, và backend vẫn từ chối mã trùng (409).
  */
-export function maSKUGoiY(slug: string, mau: string, size: string): string {
-  const phan = [slug, mau, size]
-    .map((x) => slugTu(x))
+export function suggestSkuCode(slug: string, color: string, size: string): string {
+  const parts = [slug, color, size]
+    .map((x) => slugFrom(x))
     .filter(Boolean)
     .join("-");
-  return phan.toUpperCase();
+  return parts.toUpperCase();
 }
 
 /**
@@ -143,21 +143,21 @@ export function maSKUGoiY(slug: string, mau: string, size: string): string {
  * Nó CÓ trong dữ liệu trả về và không nên hiện như một thuộc tính nhà bán
  * gõ vào — hiện thô `color_family: RED` cạnh "Đỏ" trông như lỗi lặp.
  */
-const SUY_RA = new Set(["color_family", "color_hex"]);
+const DERIVED_KEYS = new Set(["color_family", "color_hex"]);
 
 /** "Đen / M" — mô tả một biến thể theo cách người đọc hiểu ngay. */
-export function moTaBienThe(attrs: Record<string, string> | undefined): string {
+export function describeVariant(attrs: Record<string, string> | undefined): string {
   if (!attrs) return "—";
-  const thuTu = [KHOA_MAU, KHOA_SIZE];
-  const phan: string[] = [];
-  for (const k of thuTu) {
-    if (attrs[k]) phan.push(attrs[k]);
+  const keyOrder = [COLOR_KEY, SIZE_KEY];
+  const parts: string[] = [];
+  for (const k of keyOrder) {
+    if (attrs[k]) parts.push(attrs[k]);
   }
   // Thuộc tính NGOÀI hai khóa chuẩn vẫn hiện — chúng hợp lệ (material,
   // pattern, fit), và giấu đi thì hai biến thể khác nhau trông giống hệt.
   // Trừ những thuộc tính máy chủ tự suy ra.
   for (const [k, v] of Object.entries(attrs)) {
-    if (!thuTu.includes(k) && !SUY_RA.has(k) && v) phan.push(`${k}: ${v}`);
+    if (!keyOrder.includes(k) && !DERIVED_KEYS.has(k) && v) parts.push(`${k}: ${v}`);
   }
-  return phan.length ? phan.join(" / ") : "—";
+  return parts.length ? parts.join(" / ") : "—";
 }

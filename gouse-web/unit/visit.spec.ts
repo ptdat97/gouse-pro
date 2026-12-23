@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { maLuotTruyCap } from "../packages/api-client/src/visit";
+import { getVisitId } from "../packages/api-client/src/visit";
 
 /**
  * Mã LƯỢT TRUY CẬP là thứ nối nửa trên của phễu với nửa dưới.
@@ -12,17 +12,17 @@ import { maLuotTruyCap } from "../packages/api-client/src/visit";
  */
 
 /** Dựng `window` giả với một kho lưu trữ điều khiển được. */
-function dungWindow(kho: Partial<Storage> | null): () => void {
-  const truoc = (globalThis as Record<string, unknown>).window;
-  (globalThis as Record<string, unknown>).window = kho
-    ? { sessionStorage: kho }
+function installWindow(storage: Partial<Storage> | null): () => void {
+  const before = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = storage
+    ? { sessionStorage: storage }
     : {};
   return () => {
-    (globalThis as Record<string, unknown>).window = truoc;
+    (globalThis as Record<string, unknown>).window = before;
   };
 }
 
-function khoThat(): Partial<Storage> {
+function realStorage(): Partial<Storage> {
   const data = new Map<string, string>();
   return {
     getItem: (k: string) => data.get(k) ?? null,
@@ -31,10 +31,10 @@ function khoThat(): Partial<Storage> {
 }
 
 test("cùng một lượt thì trả CÙNG một mã", () => {
-  const dung = dungWindow(khoThat());
+  const restore = installWindow(realStorage());
   try {
-    const a = maLuotTruyCap();
-    const b = maLuotTruyCap();
+    const a = getVisitId();
+    const b = getVisitId();
 
     // Khác nhau nghĩa là mỗi lời gọi API thành một "lượt truy cập" riêng:
     // mẫu số phình lên bằng số request, và tỷ lệ chuyển đổi tiến về 0.
@@ -42,31 +42,31 @@ test("cùng một lượt thì trả CÙNG một mã", () => {
     expect(a).not.toBe("");
     expect(a.startsWith("vis_")).toBe(true);
   } finally {
-    dung();
+    restore();
   }
 });
 
 test("lưu ở sessionStorage, KHÔNG phải localStorage", () => {
-  const kho = khoThat();
-  const dung = dungWindow(kho);
+  const storage = realStorage();
+  const restore = installWindow(storage);
   try {
-    const ma = maLuotTruyCap();
+    const code = getVisitId();
 
     // sessionStorage mất khi đóng tab — đúng nghĩa MỘT LƯỢT. localStorage
     // sống hàng tháng, tức một NGƯỜI: dùng nó sẽ biến `conversion_rate`
     // thành "tỷ lệ người đã từng mua", một con số cao hơn và trả lời câu
     // hỏi khác.
-    expect(kho.getItem?.("gouse_visit_id")).toBe(ma);
+    expect(storage.getItem?.("gouse_visit_id")).toBe(code);
     expect(
       (globalThis as Record<string, unknown>).window,
     ).not.toHaveProperty("localStorage");
   } finally {
-    dung();
+    restore();
   }
 });
 
 test("kho lưu trữ bị chặn thì trả RỖNG, không ném lỗi", () => {
-  const dung = dungWindow({
+  const restore = installWindow({
     getItem: () => {
       throw new Error("chế độ riêng tư chặn lưu trữ");
     },
@@ -78,19 +78,19 @@ test("kho lưu trữ bị chặn thì trả RỖNG, không ném lỗi", () => {
     // Đo đạc không phải lý do để trang hàng ngừng chạy. Và rỗng phải là
     // RỖNG chứ không phải một mã tạm: mã tạm khác nhau ở mỗi lần gọi sẽ
     // bơm số liệu rác vào đúng chỉ số nó phục vụ.
-    expect(maLuotTruyCap()).toBe("");
+    expect(getVisitId()).toBe("");
   } finally {
-    dung();
+    restore();
   }
 });
 
 test("chạy ở máy chủ (không có window) thì trả RỖNG", () => {
-  const dung = dungWindow(null);
+  const restore = installWindow(null);
   (globalThis as Record<string, unknown>).window = undefined;
   try {
     // Next.js render trang lần đầu ở máy chủ. Ném lỗi ở đó là trang trắng.
-    expect(maLuotTruyCap()).toBe("");
+    expect(getVisitId()).toBe("");
   } finally {
-    dung();
+    restore();
   }
 });

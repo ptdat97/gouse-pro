@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { ThuTuLuot } from "../apps/storefront/src/lib/request-sequence";
+import { RequestSequence } from "../apps/storefront/src/lib/request-sequence";
 
 /**
  * Kịch bản THẬT mà quy tắc này sinh ra để chặn.
@@ -15,32 +15,32 @@ import { ThuTuLuot } from "../apps/storefront/src/lib/request-sequence";
  * món trong giỏ.
  */
 test("phản hồi CŨ về sau thì bị bỏ", () => {
-  const t = new ThuTuLuot();
+  const t = new RequestSequence();
 
-  const taiGio = t.batDau(); // lượt 1: tải giỏ, chậm
-  const themMon = t.batDau(); // lượt 2: thêm món, nhanh
+  const cartIsLatest = t.start(); // lượt 1: tải giỏ, chậm
+  const addIsLatest = t.start(); // lượt 2: thêm món, nhanh
 
   // Lượt 2 về trước và ĐƯỢC nhận.
-  expect(themMon(), "lượt mới nhất phải được nhận").toBe(true);
+  expect(addIsLatest(), "lượt mới nhất phải được nhận").toBe(true);
 
   // Lượt 1 về sau và phải BỊ BỎ.
   expect(
-    taiGio(),
+    cartIsLatest(),
     "phản hồi cũ được nhận: nó sẽ ghi đè giỏ mới bằng dữ liệu cũ hơn",
   ).toBe(false);
 });
 
 test("lượt duy nhất luôn được nhận", () => {
-  const t = new ThuTuLuot();
-  const chi1 = t.batDau();
-  expect(chi1()).toBe(true);
+  const t = new RequestSequence();
+  const onlyOne = t.start();
+  expect(onlyOne()).toBe(true);
 });
 
 test("lượt mới nhất vẫn được nhận sau nhiều lượt chồng nhau", () => {
-  const t = new ThuTuLuot();
-  const a = t.batDau();
-  const b = t.batDau();
-  const c = t.batDau();
+  const t = new RequestSequence();
+  const a = t.start();
+  const b = t.start();
+  const c = t.start();
 
   expect(c(), "lượt cuối phải được nhận").toBe(true);
   expect(a()).toBe(false);
@@ -54,12 +54,12 @@ test("lượt mới nhất vẫn được nhận sau nhiều lượt chồng nha
  * cho hai câu trả lời khác nhau trong cùng một lần xử lý.
  */
 test("hỏi lại cho cùng câu trả lời", () => {
-  const t = new ThuTuLuot();
-  const cu = t.batDau();
-  t.batDau();
+  const t = new RequestSequence();
+  const older = t.start();
+  t.start();
 
-  expect(cu()).toBe(false);
-  expect(cu()).toBe(false);
+  expect(older()).toBe(false);
+  expect(older()).toBe(false);
 });
 
 /**
@@ -69,12 +69,12 @@ test("hỏi lại cho cùng câu trả lời", () => {
  * hàng của một tab sẽ hủy lượt của tab khác.
  */
 test("hai bộ đếm không ảnh hưởng nhau", () => {
-  const t1 = new ThuTuLuot();
-  const t2 = new ThuTuLuot();
+  const t1 = new RequestSequence();
+  const t2 = new RequestSequence();
 
-  const a = t1.batDau();
-  t2.batDau();
-  t2.batDau();
+  const a = t1.start();
+  t2.start();
+  t2.start();
 
   expect(a(), "lượt của bộ đếm 1 không bị bộ đếm 2 làm cũ").toBe(true);
 });
@@ -99,20 +99,20 @@ test("hai bộ đếm không ảnh hưởng nhau", () => {
  * jsdom, hoặc Playwright component testing). Đó là quyết định về công cụ,
  * ghi ở backlog mục 2.24.
  */
-test("ShopProvider dùng ThuTuLuot trong run()", () => {
+test("ShopProvider dùng RequestSequence trong run()", () => {
   // Đường dẫn từ THƯ MỤC CHẠY, không dùng `import.meta.url`: nó đẩy tệp
   // sang chế độ ESM và làm hỏng phần import còn lại của bộ chạy.
-  const nguon = readFileSync(
+  const source = readFileSync(
     "apps/storefront/src/lib/shop.tsx",
     "utf8",
   );
 
-  expect(nguon, "phải nhập ThuTuLuot").toContain("ThuTuLuot");
+  expect(source, "phải nhập RequestSequence").toContain("RequestSequence");
 
   // Hai chỗ kiểm: một cho đường thành công, một cho đường lỗi.
-  const soLanKiem = (nguon.match(/if \(!conMoiNhat\(\)\) return;/g) ?? []).length;
+  const checkCount = (source.match(/if \(!isLatest\(\)\) return;/g) ?? []).length;
   expect(
-    soLanKiem,
+    checkCount,
     "run() phải bỏ kết quả của lượt cũ ở CẢ đường thành công lẫn đường lỗi",
   ).toBe(2);
 });

@@ -18,7 +18,7 @@ import { watchApi } from "./network-errors";
 test("khách vãng lai mua được: chọn nhà bán → thêm giỏ → giỏ có hàng", async ({
   page,
 }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sản phẩm" })).toBeVisible();
@@ -50,12 +50,12 @@ test("khách vãng lai mua được: chọn nhà bán → thêm giỏ → giỏ 
   });
 
   // Điểm mấu chốt của cả bài test.
-  const nut = page.getByRole("button", { name: "Thêm vào giỏ" });
+  const button = page.getByRole("button", { name: "Thêm vào giỏ" });
   await expect(
-    nut,
+    button,
     "nút thêm giỏ bị khóa — cửa hàng không bán được gì",
   ).toBeEnabled();
-  await nut.click();
+  await button.click();
 
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Giỏ hàng" })).toBeVisible();
@@ -65,7 +65,7 @@ test("khách vãng lai mua được: chọn nhà bán → thêm giỏ → giỏ 
   // dữ liệu module cart trả sẵn.
   await expect(page.getByText(/^Bán bởi /)).toBeVisible();
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });
 
 /**
@@ -76,12 +76,12 @@ test("khách vãng lai mua được: chọn nhà bán → thêm giỏ → giỏ 
  * trang khác vẫn chạy — đã xảy ra một lần, và không log máy chủ nào ghi.
  */
 test("trang tra cứu đơn gọi được API kèm header tùy chỉnh", async ({ page }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/orders");
   await expect(page.getByRole("heading", { name: /Đơn hàng|Tra cứu/ })).toBeVisible();
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });
 
 /**
@@ -93,41 +93,41 @@ test("trang tra cứu đơn gọi được API kèm header tùy chỉnh", async 
  * offer, một giá.
  */
 test("đổi màu và size thì đổi đúng món hàng", async ({ page }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/");
   await page.locator("a.card__link").first().click();
   await expect(page.getByRole("heading", { name: "Nhà bán" })).toBeVisible();
 
-  const giaHienTai = async () =>
+  const currentPrice = async () =>
     (await page.locator(".offer strong").allInnerTexts()).join("|");
 
-  const nhomMau = page.getByRole("radiogroup", { name: "Màu" });
-  const nhomSize = page.getByRole("radiogroup", { name: "Size" });
+  const colorGroup = page.getByRole("radiogroup", { name: "Màu" });
+  const sizeGroup = page.getByRole("radiogroup", { name: "Size" });
 
-  const banDau = await giaHienTai();
-  expect(banDau, "phải có ít nhất một nhà bán cho món đang chọn").not.toBe("");
+  const initial = await currentPrice();
+  expect(initial, "phải có ít nhất một nhà bán cho món đang chọn").not.toBe("");
 
   // Đổi sang size khác trong cùng màu → phải sang một món hàng khác.
-  const sizes = nhomSize.getByRole("radio");
+  const sizes = sizeGroup.getByRole("radio");
   if ((await sizes.count()) > 1) {
     await sizes.nth(1).click();
     await expect
-      .poll(giaHienTai, { message: "đổi size mà offer không đổi" })
-      .not.toBe(banDau);
+      .poll(currentPrice, { message: "đổi size mà offer không đổi" })
+      .not.toBe(initial);
   }
 
   // Đổi màu → cũng phải sang món khác.
-  const maus = nhomMau.getByRole("radio");
-  if ((await maus.count()) > 1) {
-    const truoc = await giaHienTai();
-    await maus.nth(1).click();
+  const colorRadios = colorGroup.getByRole("radio");
+  if ((await colorRadios.count()) > 1) {
+    const before = await currentPrice();
+    await colorRadios.nth(1).click();
     await expect
-      .poll(giaHienTai, { message: "đổi màu mà offer không đổi" })
-      .not.toBe(truoc);
+      .poll(currentPrice, { message: "đổi màu mà offer không đổi" })
+      .not.toBe(before);
   }
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });
 
 /**
@@ -141,22 +141,22 @@ test("đổi màu và size thì đổi đúng món hàng", async ({ page }) => {
  * khẳng định thẻ sản phẩm có một con số tiền thật, không phải dấu gạch.
  */
 test("danh sách sản phẩm hiện giá, không phải dấu gạch", async ({ page }) => {
-  const loi = watchApi(page);
+  const failures = watchApi(page);
 
   await page.goto("/");
-  const the = page.locator(".card").first();
-  await expect(the).toBeVisible();
+  const card = page.locator(".card").first();
+  await expect(card).toBeVisible();
 
-  const gia = the.locator(".card__price");
-  await expect(gia).toBeVisible();
+  const price = card.locator(".card__price");
+  await expect(price).toBeVisible();
 
   // Chờ giá về: nó được tra bằng một lượt gọi RIÊNG sau danh sách.
   await expect
-    .poll(async () => (await gia.innerText()).trim(), {
+    .poll(async () => (await price.innerText()).trim(), {
       message: "thẻ sản phẩm không bao giờ hiện giá",
       timeout: 10_000,
     })
     .toMatch(/\d/);
 
-  expect(loi.map((l) => l.mo_ta)).toEqual([]);
+  expect(failures.map((l) => l.description)).toEqual([]);
 });

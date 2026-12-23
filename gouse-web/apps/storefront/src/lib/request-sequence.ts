@@ -20,12 +20,12 @@
  * phải render cả provider, giả lập `fetch`, và điều khiển thời điểm phản
  * hồi — nhiều công hơn hẳn, cho cùng một câu trả lời.
  */
-export class ThuTuLuot {
-  #moiNhat = 0;
+export class RequestSequence {
+  #latest = 0;
 
   /** Bắt đầu một lượt; trả về hàm hỏi "lượt này còn mới nhất không". */
-  batDau(): () => boolean {
-    const luot = ++this.#moiNhat;
-    return () => luot === this.#moiNhat;
+  start(): () => boolean {
+    const ticket = ++this.#latest;
+    return () => ticket === this.#latest;
   }
 }

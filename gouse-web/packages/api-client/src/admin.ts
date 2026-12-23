@@ -36,7 +36,7 @@ export type AdminMe = Ok<operations["getAdminMe"]>;
  * `SELLER_STAFF`, `CREATOR` — bốn vai trò phổ biến nhất — nên mọi phép
  * kiểm vai trò ở giao diện phải viết `includes(r as never)`. Sửa 17/09/2026.
  */
-export type VaiTro = AdminMe["roles"][number];
+export type AdminRole = AdminMe["roles"][number];
 
 export async function login(
   api: ApiClient,

@@ -52,32 +52,32 @@ function Money() {
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    let huy = false;
+    let cancelled = false;
 
-    async function tai() {
+    async function load() {
       setLoading(true);
       setError(null);
       try {
         // Gọi SONG SONG: hai câu hỏi độc lập nhau, và nối tiếp chỉ làm
         // trang chậm gấp đôi mà không đổi lấy gì.
-        const [sd, ds] = await Promise.all([
+        const [balanceRes, settlementRes] = await Promise.all([
           getMyBalance(api),
           listMySettlements(api),
         ]);
-        if (huy) return;
-        setBalance(sd);
-        setRows(ds.data ?? []);
+        if (cancelled) return;
+        setBalance(balanceRes);
+        setRows(settlementRes.data ?? []);
       } catch (e) {
-        if (huy) return;
+        if (cancelled) return;
         setError(isApiError(e) ? e.message : "Không tải được dữ liệu tiền");
       } finally {
-        if (!huy) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    void tai();
+    void load();
     return () => {
-      huy = true;
+      cancelled = true;
     };
   }, [api]);
 
@@ -109,24 +109,24 @@ function BalanceCards({ b }: { b: MyBalance }) {
   // của những đơn đã chuyển sang rút được sẽ trừ vào phần đang chờ. Hiện
   // một số âm trần trụi thì nhà bán nghĩ hệ thống hỏng; giấu đi thì họ
   // không hiểu vì sao đợt đối soát kế tiếp bị trừ.
-  const dangNo = (b.pending?.amount ?? 0) < 0;
+  const inDebt = (b.pending?.amount ?? 0) < 0;
 
   return (
     <section className="panel">
       <div className="balance">
         <Card
-          nhan="Chờ đến hạn"
-          tien={money(b.pending)}
-          giaiThich={
-            dangNo
+          label="Chờ đến hạn"
+          amount={money(b.pending)}
+          explanation={
+            inDebt
               ? "Đang ÂM: phần hoàn hàng lớn hơn phần bán mới trong kỳ. Khoản âm này sẽ trừ vào đợt đối soát kế tiếp, không thu lại bằng tiền mặt."
               : "Đơn đã giao, còn trong thời hạn đổi trả. Chuyển sang rút được khi hết hạn."
           }
         />
         <Card
-          nhan="Rút được"
-          tien={money(b.available)}
-          giaiThich="Đã hết hạn đổi trả. Sẽ nằm trong đợt đối soát kế tiếp."
+          label="Rút được"
+          amount={money(b.available)}
+          explanation="Đã hết hạn đổi trả. Sẽ nằm trong đợt đối soát kế tiếp."
         />
       </div>
 
@@ -140,19 +140,19 @@ function BalanceCards({ b }: { b: MyBalance }) {
 }
 
 function Card({
-  nhan,
-  tien,
-  giaiThich,
+  label,
+  amount,
+  explanation,
 }: {
-  nhan: string;
-  tien: string;
-  giaiThich: string;
+  label: string;
+  amount: string;
+  explanation: string;
 }) {
   return (
     <div className="balance__card">
-      <div className="balance__label">{nhan}</div>
-      <div className="balance__amount">{tien}</div>
-      <div className="balance__hint muted">{giaiThich}</div>
+      <div className="balance__label">{label}</div>
+      <div className="balance__amount">{amount}</div>
+      <div className="balance__hint muted">{explanation}</div>
     </div>
   );
 }
@@ -168,8 +168,8 @@ function Card({
  * số 0 ở các kỳ bình thường.
  */
 function Settlements({ rows }: { rows: Settlement[] }) {
-  const [mo, setMo] = React.useState<string | null>(null);
-  const coTru = rows.some((r) => (r.deficit_amount?.amount ?? 0) > 0);
+  const [open, setOpen] = React.useState<string | null>(null);
+  const hasDeduction = rows.some((r) => (r.deficit_amount?.amount ?? 0) > 0);
 
   const columns: Column<Settlement>[] = [
     {
@@ -191,7 +191,7 @@ function Settlements({ rows }: { rows: Settlement[] }) {
       ),
     },
     { header: "Tổng", numeric: true, cell: (r) => money(r.gross_amount) },
-    ...(coTru
+    ...(hasDeduction
       ? [
           {
             header: "Bị trừ",
@@ -221,7 +221,7 @@ function Settlements({ rows }: { rows: Settlement[] }) {
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
-        onRowClick={(r) => setMo(mo === r.id ? null : r.id!)}
+        onRowClick={(r) => setOpen(open === r.id ? null : r.id!)}
         empty={
           <>
             Chưa có đợt đối soát nào. Đợt đầu tiên được tạo khi có khoản
@@ -229,9 +229,9 @@ function Settlements({ rows }: { rows: Settlement[] }) {
           </>
         }
       />
-      {mo && <ChiTiet id={mo} onDong={() => setMo(null)} />}
+      {open && <SettlementDetail id={open} onClose={() => setOpen(null)} />}
 
-      {coTru && (
+      {hasDeduction && (
         <p className="muted">
           <strong>Bị trừ</strong> là phần còn nợ từ kỳ trước — thường do
           hoàn hàng vượt doanh thu kỳ đó. Khoản nợ chuyển sang kỳ sau chứ
@@ -261,33 +261,33 @@ function Settlements({ rows }: { rows: Settlement[] }) {
  * — thứ nhà bán mở hằng ngày chỉ để xem số dư — kéo theo dữ liệu của mọi
  * đợt trong lịch sử.
  */
-function ChiTiet({ id, onDong }: { id: string; onDong: () => void }) {
+function SettlementDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { api } = useSession();
   const [d, setD] = React.useState<MySettlement["settlement"] | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    let huy = false;
+    let cancelled = false;
     setLoading(true);
     setError(null);
     setD(null);
     getMySettlement(api, id)
       .then((r) => {
-        if (!huy) setD(r.settlement);
+        if (!cancelled) setD(r.settlement);
       })
       .catch((e) => {
-        if (!huy) setError(isApiError(e) ? e.message : "Không tải được chi tiết");
+        if (!cancelled) setError(isApiError(e) ? e.message : "Không tải được chi tiết");
       })
       .finally(() => {
-        if (!huy) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
     return () => {
-      huy = true;
+      cancelled = true;
     };
   }, [api, id]);
 
-  const dong = d?.lines ?? [];
+  const lines = d?.lines ?? [];
 
   return (
     <section className="panel">
@@ -295,14 +295,14 @@ function ChiTiet({ id, onDong }: { id: string; onDong: () => void }) {
       {loading && <p>Đang tải…</p>}
       {error && <Alert tone="danger">{error}</Alert>}
 
-      {!loading && !error && dong.length === 0 && (
+      {!loading && !error && lines.length === 0 && (
         <p className="muted">Đợt này không có khoản nào.</p>
       )}
 
-      {dong.length > 0 && (
+      {lines.length > 0 && (
         <>
           <ul className="lines">
-            {dong.map((l) => (
+            {lines.map((l) => (
               <li key={l.id} className="line">
                 <div>
                   {/*
@@ -319,14 +319,14 @@ function ChiTiet({ id, onDong }: { id: string; onDong: () => void }) {
             ))}
           </ul>
           <p className="muted">
-            {dong.length} khoản · cộng lại bằng cột <strong>Tổng</strong> ở
+            {lines.length} khoản · cộng lại bằng cột <strong>Tổng</strong> ở
             bảng trên.
           </p>
         </>
       )}
 
       <p>
-        <Button variant="secondary" onClick={onDong}>
+        <Button variant="secondary" onClick={onClose}>
           Đóng
         </Button>
       </p>
