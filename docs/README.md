@@ -332,6 +332,7 @@ Xem [10-roadmap/deliverables.md](10-roadmap/deliverables.md) — tổng hợp to
 
 | Tài liệu | Vai trò |
 |---|---|
+| [10-roadmap/product-plan.md](10-roadmap/product-plan.md) | **Hiện trạng và lộ trình ba giai đoạn** P0 · P1 · P2, điều kiện sang giai đoạn sau |
 | [10-roadmap/backlog.md](10-roadmap/backlog.md) | **Việc CÒN PHẢI LÀM** — backlog duy nhất |
 | [10-roadmap/todo.md](10-roadmap/todo.md) | Việc ĐÃ LÀM + bằng chứng kiểm chứng |
 | [`api/README.md`](../gouse/api/README.md) | Trạng thái từng operation API |

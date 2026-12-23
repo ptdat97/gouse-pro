@@ -53,5 +53,6 @@ tiếng Việt. Định danh trong code theo quy ước của ngôn ngữ lập 
 |---|---|
 | [docs/03-architecture/](docs/03-architecture/) | Quy tắc phụ thuộc giữa module, ranh giới tầng |
 | [docs/adr/](docs/adr/) | Quyết định kiến trúc và **lý do** |
+| [docs/10-roadmap/product-plan.md](docs/10-roadmap/product-plan.md) | Hiện trạng và lộ trình ba giai đoạn |
 | [docs/10-roadmap/backlog.md](docs/10-roadmap/backlog.md) | Việc còn phải làm — backlog duy nhất |
 | [gouse/api/openapi.yaml](gouse/api/openapi.yaml) | Hợp đồng API, nguồn sự thật |

@@ -4,6 +4,12 @@
 FUTURE — KHÔNG TRIỂN KHAI TRONG GIAI ĐOẠN NÀY
 ```
 
+> **Thứ tự thực hiện** nay theo [product-plan.md](product-plan.md) (23/12/2026):
+> P0 hoàn thiện lõi → P1 vận hành marketplace → P2 lợi thế thời trang. Tài liệu này
+> giữ vai trò thiết kế chi tiết cho creator (Phase 2) và chuỗi cung ứng (Phase 3).
+> Module `affiliate` trong danh sách dưới đã được dựng phần quy công và hoa hồng; link
+> giới thiệu thì chưa.
+
 > **Architecture Freeze (15/08/2026):** tài liệu này giữ nguyên làm **thiết
 > kế tham chiếu**, nhưng không được triển khai cho tới khi Commerce Core
 > chạy end-to-end.

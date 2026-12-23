@@ -12,11 +12,17 @@
 
 Đừng thêm backlog thứ hai. Việc mới ghi vào đây.
 
+> **Thứ tự làm việc từ 23/12/2026:** [product-plan.md](product-plan.md) chia việc còn
+> lại thành ba giai đoạn sản phẩm (mã `CORE-n`, `MKT-n`, `FSH-n`) kèm điều kiện sang
+> giai đoạn sau. Bắt đầu mã nào thì mở mục của nó ở đây. Các nhãn P0–P3 bên dưới là
+> đánh số cũ, không phải ba giai đoạn ấy.
+
 ---
 
 ## 0. Tình hình hiện tại — con số thật
 
-Đếm từ code ngày **17/09/2026**, không phải ước lượng:
+Đếm từ code ngày **17/09/2026**, không phải ước lượng. Số đo mới hơn (23/12/2026) ở
+[product-plan.md](product-plan.md) mục 2.
 
 ```text
 Module                           19      (17 MVP + recommendation + returns)
@@ -4542,7 +4548,8 @@ cập nhật lần cuối 15/08, duy trì bằng tay, và cột `DESIGNED` của
 
 ### Quyết định: KHÔNG xây adapter cổng thanh toán
 
-**Đã chốt (11/09).**
+**Đã chốt (11/09).** Xem lại ở CORE-12 của [product-plan.md](product-plan.md):
+quyết định này hết hiệu lực khi chủ dự án chọn xong cổng.
 
 `order.paid` tiếp tục chỉ tới từ webhook chung hoặc thao tác tay. Chưa chốt
 dùng VNPay, MoMo hay ZaloPay, và dựng adapter cho một cổng chưa ký hợp đồng
