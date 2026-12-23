@@ -268,7 +268,7 @@ tên định danh đã đổi. Số literal phải khớp; không khớp thì b�
 cmd/apicheck/enum_cap.go     "TrangThaiDoiSoat"   tên KIỂU
 cmd/apicheck/dto_cap.go      "sellerFOJSON"       tên KIỂU
 cmd/apicheck/header.go       "HeaderChoPhep"      tên BIẾN, đọc bằng AST
-cmd/eventcheck/bo_ben_nhan.go "dangKyBenNhan"     tên HÀM trong tệp TEST
+cmd/eventcheck/receiver_sets.go "dangKyBenNhan"     tên HÀM trong tệp TEST
 ```
 
 Cái thứ tư gác một hàm của `internal/app/api_ledger_test.go`. `make check`
@@ -616,10 +616,22 @@ khóa JSONB trong audit_log  `gia_tri_cu`, `gia_tri_moi`. KHÔNG đổi được
                             nghĩa là bên đọc phải nhận CẢ HAI khóa vĩnh viễn
 khóa log có cấu trúc        `"ly_do"`, `"nha_cung_cap"` trong `slog`. Không
                             phải lược đồ; chưa quyết
-tên file                    phần lớn còn tiếng Việt
-                            (`ben_chiu_giam_gia.go`). Đổi khi nội dung file
-                            đã đổi, như `tien_goc.go` → `commission_base.go`
+đường dẫn URL trên web      `/san-pham`, `/tai-khoan`… khách nhìn thấy và đã
+                            lưu lại; thư mục route của Next.js đi theo URL
+tên lệnh `cmd/<tên>`        `dotai`, `doisoat`, `taotaikhoan`… người vận hành
+                            gõ; đổi là đổi giao diện dòng lệnh
 ```
+
+### Tên FILE đã đổi (23/12/2026)
+
+220 file Go, TypeScript, migration và tài liệu sang tiếng Anh. File mới phải
+đặt tên tiếng Anh ngay; `cmd/vietident` chỉ đọc định danh Go, KHÔNG gác tên file.
+
+- **Migration:** chỉ đổi phần chữ, giữ nguyên số. `migrate` chỉ lưu số phiên
+  bản, nên database đã áp không bị ảnh hưởng.
+- **Go chạy bài test theo thứ tự tên file.** Đổi tên là đổi thứ tự, và lần
+  này nó làm lộ hai bài dẫm dữ liệu của nhau (`stockSample`). Đỏ sau khi đổi
+  tên thì tìm chỗ dùng chung trạng thái, đừng chọn tên khác cho xanh.
 
 ### Tên DB đã đổi — migration 000062 (24/10/2026), rồi 000063–65
 
@@ -710,7 +722,7 @@ Vì lỗi handler IM LẶNG: `drain()` ghi lỗi vào `event_outbox.last_error` 
 đi tiếp, nên bài test chỉ thấy một bút toán thiếu. Mất một lượt bisect
 (`git stash` rồi chạy lại ở HEAD) mới biết là do mình.
 
-`internal/platform/testdb/khuon.go` nay chặn nó. Nó đứng trong `provision`,
+`internal/platform/testdb/template.go` nay chặn nó. Nó đứng trong `provision`,
 tức TRƯỚC phép sao khuôn, và nói đúng việc phải làm:
 
 ```text
@@ -865,7 +877,7 @@ Một âm tiết Việt trùng từ tiếng Anh vẫn vô hình vì nó nằm tr
 `ten` là ví dụ sống: nó đã nằm trong sổ loại trừ (vì `TestTenBuyers…`), nên
 một `ten` tiếng Việt MỚI sẽ không bị bắt.
 
-Giới hạn ấy được ghi ngay trong `so_gac.go`, cạnh con số. Một con số không
+Giới hạn ấy được ghi ngay trong `allowlist.go`, cạnh con số. Một con số không
 kèm giới hạn của nó là một lời hứa, và lời hứa là thứ mục này nói về.
 
 ### Bốn cái bẫy của chính lượt đổi tên

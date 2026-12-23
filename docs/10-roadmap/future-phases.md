@@ -16,7 +16,7 @@ FUTURE — KHÔNG TRIỂN KHAI TRONG GIAI ĐOẠN NÀY
 > Các thao tác thuộc các giai đoạn này đã khai trong OpenAPI mà chưa có
 > tuyến thì **máy giữ danh sách, không phải tài liệu**: nhãn `x-phase` ở
 > tầng đường dẫn (canh bởi `TestDacTaVaMaKhongTroiXaNhau`) và
-> [cmd/apicheck/chua_cai.go](../../gouse/cmd/apicheck/chua_cai.go) ở tầng
+> [cmd/apicheck/not_implemented.go](../../gouse/cmd/apicheck/not_implemented.go) ở tầng
 > thao tác — 15 dòng, mỗi dòng bắt buộc có lý do. Bảng `DESIGNED` trong
 > [api/README.md](../../gouse/api/README.md) duy trì bằng tay và đã cũ;
 > chính nó nói vậy.

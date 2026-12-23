@@ -62,8 +62,8 @@ Mũi tên chỉ đi **xuống**: extension đọc kernel, kernel KHÔNG biết e
 tồn tại. Ranh giới ấy ĐO được và được cưỡng chế bằng `cmd/archcheck` R10.
 
 Chi tiết: [03-architecture/microkernel.md](03-architecture/microkernel.md) ·
-lý do: [ADR-0022](adr/0022-microkernel-kernel-on-dinh.md) · ranh giới đo
-được: [ADR-0021](adr/0021-ranh-gioi-commerce-kernel.md).
+lý do: [ADR-0022](adr/0022-microkernel-stable-kernel.md) · ranh giới đo
+được: [ADR-0021](adr/0021-commerce-kernel-boundary.md).
 
 ## Tài liệu nói gì, code nói gì
 
@@ -130,7 +130,7 @@ Trừ khi **triển khai thực tế** chứng minh là cần, và có ADR.
 ### Một ngoại lệ: module EXTENSION mới ĐƯỢC phép
 
 Dòng `✗ module mới` của bản trước đã đổi thành `✗ module KERNEL mới`, theo
-[ADR-0022](adr/0022-microkernel-kernel-on-dinh.md).
+[ADR-0022](adr/0022-microkernel-stable-kernel.md).
 
 Lý do: hai phép thử đã chạy (chặng 1 và 2 của ADR-0021) cho thấy dựng một
 extension thật tốn **7 dòng** ở kernel, và 9 trong 20 module hiện tại không

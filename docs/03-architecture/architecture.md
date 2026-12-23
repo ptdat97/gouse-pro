@@ -92,7 +92,7 @@ module nào có. Trục ấy cắt ngang cả bốn tầng trên:
 
 Mỗi module — kernel hay extension — vẫn có đủ bốn tầng kỹ thuật bên trong.
 
-Trục này là nội dung của [ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md),
+Trục này là nội dung của [ADR-0022](../adr/0022-microkernel-stable-kernel.md),
 và bảng tra đầy đủ nằm ở [microkernel.md](microkernel.md). Nó được cưỡng chế
 bằng `cmd/archcheck` R10.
 
@@ -455,7 +455,7 @@ Kiến trúc chuẩn bị sẵn các điểm sau để tiến hóa mà không ph
 ## 9. Tài liệu liên quan
 
 - [microkernel.md](microkernel.md) — kernel ổn định, business là tính năng bổ sung
-- [quy-uoc-dat-ten.md](quy-uoc-dat-ten.md) — định danh tiếng Anh, chú thích tiếng Việt
+- [naming-conventions.md](naming-conventions.md) — định danh tiếng Anh, chú thích tiếng Việt
 - [modular-monolith.md](modular-monolith.md) — chi tiết cấu trúc module
 - [dependency-rules.md](dependency-rules.md) — quy tắc phụ thuộc bắt buộc
 - [module-boundaries.md](module-boundaries.md) — ranh giới và interface công khai

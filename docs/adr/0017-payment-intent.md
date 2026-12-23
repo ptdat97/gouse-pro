@@ -192,7 +192,7 @@ lúc đó nó đang chạy thật.
 
 - [ADR-0008](0008-financial-ledger.md) — sổ cái bất biến; lý do ghi sai
   không xóa được
-- [ADR-0016](0016-phien-ban-event.md) — phiên bản event, áp dụng cho
+- [ADR-0016](0016-event-versioning.md) — phiên bản event, áp dụng cho
   `payment.captured` khi payload đổi
 - `docs/04-modules/payment.md` mục 8, 9, 10 — nơi `payment_intent` được
   đặc tả từ đầu

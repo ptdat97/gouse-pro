@@ -175,7 +175,7 @@ type ApplicationRequest struct {
 //
 // AccountNumber được MÃ HÓA khi lưu và không bao giờ đọc lại ở đường
 // thường — chỉ bốn số cuối đi ra ngoài. Xem
-// docs/adr/0014-ma-hoa-truong-nhay-cam.md.
+// docs/adr/0014-sensitive-field-encryption.md.
 type BankAccountInput struct {
 	BankCode      string
 	AccountNumber string

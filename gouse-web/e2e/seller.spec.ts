@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchApi } from "./loi-mang";
+import { watchApi } from "./network-errors";
 
 const SELLER_URL = process.env.SELLER_URL ?? "http://localhost:3002";
 const EMAIL = process.env.SELLER_EMAIL ?? "nhaban@example.com";

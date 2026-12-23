@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchApi } from "./loi-mang";
+import { watchApi } from "./network-errors";
 
 /**
  * Luồng MUA HÀNG trọn vẹn của khách VÃNG LAI.

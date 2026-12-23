@@ -252,7 +252,7 @@ trong cột trên dữ liệu thật (mục 8 của backlog, bước 5).
 
 Hàng rào bây giờ đối chiếu hai danh sách: mức mà DATABASE cho phép (đọc từ
 CHECK trong migration) và mức thực sự có job truyền vào. Xem
-`cmd/worker/chi_so_test.go` và P3-93.
+`cmd/worker/metric_jobs_test.go` và P3-93.
 
 Nhịp của hai job khác nhau vì chi phí khác nhau: một khoảng tháng quét tới
 31 ngày event, một khoảng ngày quét một ngày.

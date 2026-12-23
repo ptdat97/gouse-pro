@@ -60,7 +60,7 @@ func (h *Handler) listRefundRequests(w http.ResponseWriter, r *http.Request) {
 
 // approveRefundRequest phục vụ POST .../refund-requests/{id}/approve.
 //
-// Cùng bộ lớp bảo vệ với ký đợt đối soát (settlement_ky.go): người ký lấy từ
+// Cùng bộ lớp bảo vệ với ký đợt đối soát (settlement_signing.go): người ký lấy từ
 // token, lý do bắt buộc, khóa idempotency, vết kiểm toán cùng giao dịch.
 func (h *Handler) approveRefundRequest(w http.ResponseWriter, r *http.Request) {
 	ac, ok := httpserver.AuthContextFrom(r.Context())

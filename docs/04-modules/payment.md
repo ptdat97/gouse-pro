@@ -593,7 +593,7 @@ với tiền thì phát hiện muộn không cứu được gì.
 | Bất biến | Chốt trong mã | Test gác |
 |---|---|---|
 | Σ DEBIT = Σ CREDIT mỗi bút toán | `domain.ErrUnbalanced` | `TestAnUnbalancedEntryIsBlocked` |
-| …và ở tầng DATABASE, kể cả khi ghi bằng SQL thô | trigger `ledger_entry_must_balance` (migration 000056) | `hang_rao_can_bang_test.go` |
+| …và ở tầng DATABASE, kể cả khi ghi bằng SQL thô | trigger `ledger_entry_must_balance` (migration 000056) | `balance_guard_test.go` |
 | Chi trả ≤ số dư phải trả nhà bán | `ErrInsufficientBalance` | `TestNoPayoutBeyondTheBalance` |
 | Ghi doanh thu idempotent theo đơn | khóa `revenue:<order>` | `TestPhatLaiEventKhongDemHaiLuot` (tầng event) · `TestRevenuePostingIsIdempotentPerOrder` (tầng use case) |
 | Tổng tiền KHÔNG cộng thuế (giá đã gồm VAT) | `Checkout.Total()` | `TestTaxCoversTheShippingFeeToo` · `TestTheSubtotalExcludesTax` |

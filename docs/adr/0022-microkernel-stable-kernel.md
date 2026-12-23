@@ -4,7 +4,7 @@
 
 ## Bối cảnh
 
-[ADR-0021](0021-ranh-gioi-commerce-kernel.md) đã **đo** ranh giới kernel từ
+[ADR-0021](0021-commerce-kernel-boundary.md) đã **đo** ranh giới kernel từ
 bao đóng phụ thuộc của `checkout`, và trả lời câu hỏi "marketplace có phải
 extension không" (không — nó nằm trên đường mua hàng).
 
@@ -198,7 +198,7 @@ Xếp trước rồi sửa sau tệ hơn để trống: một module được g�
 được người sau tin là ổn định.
 
 > **Cập nhật 01/10/2026:** câu hỏi ấy đã được trả lời —
-> [ADR-0023](0023-khung-gia-cuong-che-luc-ghi.md) chọn chặn lúc GHI, và
+> [ADR-0023](0023-price-range-enforced-on-write.md) chọn chặn lúc GHI, và
 > `pricing` thành KERNEL. Việc ADR này KHÔNG đoán trước là đúng: quyết định
 > cần một câu trả lời nghiệp vụ, không phải một phép suy từ đồ thị phụ thuộc.
 >
@@ -290,9 +290,9 @@ fulfillment khai lại `MaxEventVersion` cho một trường chỉ affiliate dù
 
 ## Liên quan
 
-- [ADR-0021](0021-ranh-gioi-commerce-kernel.md) — ranh giới đo được, `Offer` là primitive
+- [ADR-0021](0021-commerce-kernel-boundary.md) — ranh giới đo được, `Offer` là primitive
 - [ADR-0001](0001-modular-monolith.md) — modular monolith là cách ĐÓNG GÓI
 - [ADR-0005](0005-module-boundaries.md) — ranh giới module tường minh
 - [ADR-0009](0009-service-extraction.md) — hoãn tách service
-- [ADR-0016](0016-phien-ban-event.md) — phiên bản event, và cái giá của nó
+- [ADR-0016](0016-event-versioning.md) — phiên bản event, và cái giá của nó
 - [03-architecture/microkernel.md](../03-architecture/microkernel.md) — bảng tra cứu đầy đủ

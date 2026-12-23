@@ -170,7 +170,7 @@ payouts:
 ```
 
 **Nhãn này không phải chú thích.** `TestDacTaVaMaKhongTroiXaNhau` ở
-[internal/app/routes_phoi_bay_test.go](../internal/app/routes_phoi_bay_test.go)
+[internal/app/route_exposure_test.go](../internal/app/route_exposure_test.go)
 đọc nó và canh **hai chiều**:
 
 | Tình huống | Kết quả |

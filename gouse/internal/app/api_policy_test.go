@@ -25,7 +25,7 @@ import (
 // Nên mỗi bài dưới đây ĐỔI tham số qua đúng API quản trị mà người thật
 // dùng, rồi đo ở chỗ NGƯỜI DÙNG NHÌN THẤY. Không bài nào gọi thẳng adapter.
 //
-// Xem docs/09-operations/cau-hinh-nghiep-vu.md.
+// Xem docs/09-operations/business-configuration.md.
 
 const captureReason = "Kiem chung tham so chinh sach co tac dung that hay khong"
 

@@ -49,7 +49,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/admin/ledger/adjustments",
 		http.HandlerFunc(h.createAdjustment))
 
-	// Đợt đối soát: danh sách + hai bước KÝ — xem settlement_ky.go.
+	// Đợt đối soát: danh sách + hai bước KÝ — xem settlement_signing.go.
 	mux.Handle("GET /api/v1/admin/settlements",
 		http.HandlerFunc(h.listSettlements))
 	mux.Handle("POST /api/v1/admin/settlements/{settlement_id}/confirm",

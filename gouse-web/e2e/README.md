@@ -89,7 +89,7 @@ thấy dữ liệu phù hợp" khi việc không tìm thấy chính là triệu 
 ## Bài đang ĐỎ, chưa sửa
 
 ```text
-dat-hang.spec.ts:149   "đơn trộn hàng của hai nhà bán tách thành hai đơn
+place-order.spec.ts:149   "đơn trộn hàng của hai nhà bán tách thành hai đơn
                        thực hiện" — đỏ từ 24/09/2026, KHÔNG phải hồi quy
                        (xác nhận bằng `git stash`: đỏ y hệt trên mã gốc,
                        kể cả sau khi khởi động lại worker). Chưa điều tra.
@@ -106,6 +106,6 @@ phân giải được, cùng với 401 của đường dò phiên khách vãng l
 đều đúng như thiết kế.
 
 Test đỏ vì lý do sai sẽ bị bỏ qua, rồi lần đỏ THẬT cũng bị bỏ qua theo.
-`loi-mang.ts` vì vậy chỉ bắt hai thứ: lời gọi hỏng ở **tầng mạng** (hình
+`network-errors.ts` vì vậy chỉ bắt hai thứ: lời gọi hỏng ở **tầng mạng** (hình
 dạng của CORS trong trình duyệt) và **5xx** (máy chủ tự nhận mình hỏng).
 4xx không bị bắt — chúng thường là câu trả lời hợp lệ cho câu hỏi hợp lệ.

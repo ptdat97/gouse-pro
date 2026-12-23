@@ -3,7 +3,7 @@
 import type { NhomMau } from "@fc/api-client";
 import * as React from "react";
 
-import { NHOM_MAU, nhomMauHienThi } from "@/lib/mau";
+import { NHOM_MAU, nhomMauHienThi } from "@/lib/color";
 
 /**
  * Bộ lọc theo NHÓM màu.

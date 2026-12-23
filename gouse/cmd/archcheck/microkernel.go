@@ -46,7 +46,7 @@ import (
 // cũng chặn extension import extension — thứ làm hai extension dính nhau rồi
 // không tháo riêng được cái nào.
 //
-// Xem docs/adr/0022-microkernel-kernel-on-dinh.md và
+// Xem docs/adr/0022-microkernel-stable-kernel.md và
 // docs/03-architecture/microkernel.md.
 
 // rootModule là GỐC của bao đóng định nghĩa ĐƯỜNG MUA HÀNG.

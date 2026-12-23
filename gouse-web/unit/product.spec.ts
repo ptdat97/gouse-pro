@@ -6,7 +6,7 @@ import {
   productStatusLabel,
   productTone,
   slugTu,
-} from "../apps/seller/src/lib/san-pham";
+} from "../apps/seller/src/lib/product";
 
 test("slug bỏ dấu tiếng Việt, gồm cả chữ đ", () => {
   /**

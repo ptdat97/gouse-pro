@@ -34,7 +34,7 @@ Microkernel        PHÂN TẦNG    kernel ổn định + extension
 
 Dùng cả hai là đúng; chúng không loại trừ nhau. Xem
 [microkernel.md](microkernel.md) và
-[ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md).
+[ADR-0022](../adr/0022-microkernel-stable-kernel.md).
 
 ---
 

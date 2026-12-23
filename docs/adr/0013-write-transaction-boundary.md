@@ -247,7 +247,7 @@ Trên SKU đang bán thì điều kiện ấy gần như luôn đúng.
 là cổng tiêm sẵn có của module. Một đồng hồ chặn ở lần gọi đầu cho ta điều
 khiển được đúng khe ấy mà không sửa một dòng code production nào.
 
-Xem `internal/modules/inventory/nha_hai_lan_test.go`.
+Xem `internal/modules/inventory/double_release_test.go`.
 
 ### Kết quả
 

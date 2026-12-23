@@ -32,7 +32,7 @@ import (
 //
 // ĐỦ BỘ từ 01/10/2026, trừ ĐÚNG MỘT bên nhận có lý do kỹ thuật:
 // `payment.NewCarrierCostHandler` cần một nguồn GIÁ vận chuyển, nên
-// `api_chi_phi_van_chuyen_test.go` tự đăng ký nó kèm giá cố định — đăng ký
+// `api_shipping_cost_test.go` tự đăng ký nó kèm giá cố định — đăng ký
 // vào bộ chung sẽ phải chọn một giá cho MỌI bài, và giá ấy là thứ bài kia
 // đang kiểm.
 //

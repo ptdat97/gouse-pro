@@ -12,7 +12,7 @@ import (
 )
 
 // Đo TOÀN BỘ luồng đặt hàng dưới tải — mục "chưa đo" số 1 của
-// docs/09-operations/do-tai.md, và là PH-15.
+// docs/09-operations/load-testing.md, và là PH-15.
 //
 // # Đo TỪNG BƯỚC, không chỉ tổng
 //

@@ -19,7 +19,7 @@
 -- # Vì sao vẫn nên đổi
 --
 -- 9 tên đã tiếng Anh, 11 tên tiếng Việt. Đó đúng là tập NỬA ANH NỬA VIỆT
--- mà mục 2 của quy-uoc-dat-ten.md gọi là tệ hơn cả hai thái cực: người đọc
+-- mà mục 2 của naming-conventions.md gọi là tệ hơn cả hai thái cực: người đọc
 -- log phải biết CẢ HAI quy ước để đoán tên handler thứ 21.
 --
 -- Mỗi tên mới là chữ thường của ĐÚNG kiểu Go đã mang tên ấy, nên không có

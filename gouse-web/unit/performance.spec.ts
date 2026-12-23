@@ -6,7 +6,7 @@ import {
   chiSoNhan,
   chiSoTone,
   chiSoTrangThaiNhan,
-} from "../apps/seller/src/lib/hieu-suat";
+} from "../apps/seller/src/lib/performance";
 
 /**
  * Màn hình hiệu suất tồn tại để KHÔNG phải là hộp đen. Ba bài đầu giữ ba

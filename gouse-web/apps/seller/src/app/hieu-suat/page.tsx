@@ -18,7 +18,7 @@ import {
   chiSoTrangThaiNhan,
   chiSoYNghia,
   KY,
-} from "@/lib/hieu-suat";
+} from "@/lib/performance";
 import { useSession } from "@/lib/session";
 
 /**

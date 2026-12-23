@@ -193,7 +193,7 @@ type Service struct {
 //
 // Hai con số tiền là giá hiện trên màn hình thanh toán; hai con số ngày là
 // lời hứa giao hàng. Chúng là chính sách kinh doanh, không phải hằng số kỹ
-// thuật — xem docs/09-operations/cau-hinh-nghiep-vu.md.
+// thuật — xem docs/09-operations/business-configuration.md.
 type FeeSchedulePort interface {
 	FeeSchedule() domain.FeeSchedule
 }

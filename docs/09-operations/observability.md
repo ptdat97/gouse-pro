@@ -424,5 +424,5 @@ Ngoại lệ: giải phóng reservation quá hạn được tự động — hà
 
 ## Đo tải
 
-Xem [do-tai.md](do-tai.md) — chỉ ghi những phép đo ĐÃ chạy thật, kèm cách
+Xem [load-testing.md](load-testing.md) — chỉ ghi những phép đo ĐÃ chạy thật, kèm cách
 chạy lại và danh sách những gì CHƯA đo.

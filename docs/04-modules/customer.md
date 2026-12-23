@@ -238,7 +238,7 @@ chưa được xây". Module ấy nay **đã có** (`returns`, 27/08 lõi · 17/
 luồng) và dữ liệu size ĐANG được ghi thật — vào bảng `size_observation` của
 module `recommendation`, không phải vào đây.
 
-Đó là quyết định của [ADR-0019](../adr/0019-goi-y-size-thuoc-ve-dau.md):
+Đó là quyết định của [ADR-0019](../adr/0019-size-recommendation-ownership.md):
 gợi ý size là suy luận từ hành vi, không phải thuộc tính hồ sơ. Khách không
 KHAI mình mặc size L; hệ thống đoán ra từ những gì họ mua và trả lại, và
 lời đoán ấy đổi theo từng thương hiệu. Đặt nó trong `customer` sẽ biến một

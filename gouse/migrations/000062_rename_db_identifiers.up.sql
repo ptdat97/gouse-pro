@@ -13,7 +13,7 @@
 --
 --	1 bảng · 9 cột · 5 ràng buộc · 5 chỉ mục · 1 hàm · 1 trigger
 --
--- Quy ước: xem docs/03-architecture/quy-uoc-dat-ten.md. Định danh tiếng Anh;
+-- Quy ước: xem docs/03-architecture/naming-conventions.md. Định danh tiếng Anh;
 -- chú thích GIỮ tiếng Việt, kể cả trong file này.
 
 -- ---------------------------------------------------------------------

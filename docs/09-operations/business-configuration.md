@@ -10,7 +10,7 @@ sửa được, cái nào cố ý giữ cứng và vì sao.
 tham số). Không còn con số chính sách kinh doanh nào phải build lại để đổi
 — xem mục 3 để biết cái bẫy riêng của từng nhóm trước khi đổi.
 
-Cơ chế, quyền hạn và cách ghi vết nằm ở [ADR-0015](../adr/0015-cau-hinh-van-hanh.md).
+Cơ chế, quyền hạn và cách ghi vết nằm ở [ADR-0015](../adr/0015-operational-configuration.md).
 Đây là danh sách, không phải quyết định kiến trúc — nó thay đổi mỗi khi
 thêm một tham số, nên nó sống ở đây chứ không sống trong ADR.
 
@@ -237,7 +237,7 @@ lý do độc lập cùng dẫn tới giá 0. Chỉ một bài test đi hết đ
 
 ## Liên quan
 
-- [ADR-0015](../adr/0015-cau-hinh-van-hanh.md) — cơ chế, quyền, ghi vết
+- [ADR-0015](../adr/0015-operational-configuration.md) — cơ chế, quyền, ghi vết
 - [ADR-0011](../adr/0011-audit-log.md) — nhật ký thao tác
 - `internal/platform/opsconfig/registry.go` — sổ đăng ký
 - `gouse-web/apps/admin/src/app/config/page.tsx` — giao diện

@@ -145,7 +145,7 @@ phải chờ quyết định "ai cưỡng chế khung giá" — ghi vào backlog
 đoán ở đây.
 
 > **Đã giải 01/10/2026 —
-> [ADR-0023](0023-khung-gia-cuong-che-luc-ghi.md):** `marketplace` import
+> [ADR-0023](0023-price-range-enforced-on-write.md):** `marketplace` import
 > `pricing` và chặn giá ngoài khung lúc GHI, nên `pricing` thuộc **KERNEL —
 > đường mua hàng**. Việc để trống sáu ngày là đúng: quyết định cần một câu
 > trả lời nghiệp vụ ("chặn hay phát hiện sau"), và đoán trước sẽ gán nhãn

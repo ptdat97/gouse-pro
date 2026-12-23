@@ -1,5 +1,5 @@
 import type { components, operations } from "@fc/types/openapi";
-import { maLuotTruyCap } from "./luot-truy-cap";
+import { maLuotTruyCap } from "./visit";
 import type { ApiClient } from "./client";
 
 /**

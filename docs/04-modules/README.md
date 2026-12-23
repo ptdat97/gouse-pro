@@ -79,7 +79,7 @@ Nghĩa là **thêm một module mà không trả lời "tháo nó ra thì mất 
 không chạy qua được.**
 
 Xem [../03-architecture/microkernel.md](../03-architecture/microkernel.md) và
-[ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md).
+[ADR-0022](../adr/0022-microkernel-stable-kernel.md).
 
 ### Bảng tra nhanh theo tầng
 

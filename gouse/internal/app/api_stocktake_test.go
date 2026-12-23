@@ -19,17 +19,37 @@ func (a *apiTest) stocktake(
 		"/api/v1/admin/inventory/adjustments", than, h)
 }
 
-// stockSample lấy một bản ghi tồn kho có thật kèm kho và chủ sở hữu của nó.
+// stockSample lấy một bản ghi tồn kho có thật kèm kho và chủ sở hữu của nó,
+// và TRẢ LẠI các con số cũ khi bài test kết thúc.
+//
+// Cả gói dùng chung một database, và hàm này luôn chọn dòng nhiều hàng NHẤT
+// — nên bài nào nâng dòng ấy lên thì bài sau chắc chắn nhận đúng nó. Bài
+// trần số lượng để lại 20 triệu, vượt trần mặc định, và mọi bài kiểm kê
+// chạy sau đều đỏ. Lỗi nằm im tới khi đổi tên file, vì Go chạy bài test
+// theo thứ tự tên file.
 func (a *apiTest) stockSample(t *testing.T) (skuID, locID, ownerID string, kd int) {
 	t.Helper()
+	var reserved, committed, damaged int
 	err := a.db.Pool().QueryRow(context.Background(),
-		`SELECT sku_id, stock_location_id, inventory_owner_id, quantity_available
+		`SELECT sku_id, stock_location_id, inventory_owner_id, quantity_available,
+		        quantity_reserved, quantity_committed, quantity_damaged
 		   FROM inventory_item
 		  ORDER BY quantity_available DESC
-		  LIMIT 1`).Scan(&skuID, &locID, &ownerID, &kd)
+		  LIMIT 1`).Scan(&skuID, &locID, &ownerID, &kd,
+		&reserved, &committed, &damaged)
 	if err != nil {
 		t.Fatalf("đọc tồn kho mẫu: %v", err)
 	}
+	t.Cleanup(func() {
+		if _, err := a.db.Pool().Exec(context.Background(),
+			`UPDATE inventory_item
+			    SET quantity_available = $4, quantity_reserved = $5,
+			        quantity_committed = $6, quantity_damaged = $7
+			  WHERE sku_id=$1 AND stock_location_id=$2 AND inventory_owner_id=$3`,
+			skuID, locID, ownerID, kd, reserved, committed, damaged); err != nil {
+			t.Errorf("trả lại tồn kho mẫu: %v", err)
+		}
+	})
 	return skuID, locID, ownerID, kd
 }
 

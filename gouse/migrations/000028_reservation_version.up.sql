@@ -19,7 +19,7 @@
 -- lượt nhả thừa ăn mất, nên job dọn hạn thất bại MỌI lượt suốt nhiều giờ.
 --
 -- CƠ CHẾ (xác định ngày 27/08, dựng lại được một cách xác định ở
--- internal/modules/inventory/nha_hai_lan_test.go):
+-- internal/modules/inventory/double_release_test.go):
 --
 -- Chi tiết quyết định là con số 77 rồi 78 — lượt nhả thứ hai ĐỌC ĐƯỢC kết
 -- quả của lượt thứ nhất. Nếu hai bên cùng đọc một giá trị cũ thì khóa lạc

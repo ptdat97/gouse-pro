@@ -1,8 +1,8 @@
 # Microkernel — kernel ổn định, business là tính năng bổ sung
 
 Tài liệu này là **bảng tra cứu**. Lý do nằm ở
-[ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md); ranh giới đo được nằm ở
-[ADR-0021](../adr/0021-ranh-gioi-commerce-kernel.md).
+[ADR-0022](../adr/0022-microkernel-stable-kernel.md); ranh giới đo được nằm ở
+[ADR-0021](../adr/0021-commerce-kernel-boundary.md).
 
 ## 1. Một hình
 
@@ -103,7 +103,7 @@ Cả sáu đều **không module nào import** — đo được, không phải t
 ### Chưa xếp được: KHÔNG CÒN (0)
 
 `pricing` là trường hợp duy nhất từng ở đây. Giải ngày 01/10/2026 bằng
-[ADR-0023](../adr/0023-khung-gia-cuong-che-luc-ghi.md): `marketplace` import
+[ADR-0023](../adr/0023-price-range-enforced-on-write.md): `marketplace` import
 `pricing` và chặn giá ngoài khung **lúc GHI**, nên `pricing` nay nằm trên
 đường mua hàng theo đúng phép đo.
 
@@ -358,8 +358,8 @@ Microkernel        PHÂN TẦNG thế nào    kernel ổn định + extension
 
 ## 9. Tài liệu liên quan
 
-- [ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md) — quyết định và lý do
-- [ADR-0021](../adr/0021-ranh-gioi-commerce-kernel.md) — ranh giới đo được
+- [ADR-0022](../adr/0022-microkernel-stable-kernel.md) — quyết định và lý do
+- [ADR-0021](../adr/0021-commerce-kernel-boundary.md) — ranh giới đo được
 - [modular-monolith.md](modular-monolith.md) — cấu trúc một module
 - [dependency-rules.md](dependency-rules.md) — quy tắc phụ thuộc và công cụ
 - [module-boundaries.md](module-boundaries.md) — mặt công khai từng module

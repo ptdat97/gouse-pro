@@ -4,8 +4,8 @@
 
 ## Bối cảnh
 
-[ADR-0021](0021-ranh-gioi-commerce-kernel.md) và
-[ADR-0022](0022-microkernel-kernel-on-dinh.md) cố ý để `pricing` **CHƯA XẾP
+[ADR-0021](0021-commerce-kernel-boundary.md) và
+[ADR-0022](0022-microkernel-stable-kernel.md) cố ý để `pricing` **CHƯA XẾP
 ĐƯỢC**, vì xếp nó vào kernel hay extension phụ thuộc một câu chưa ai trả lời:
 **ai cưỡng chế khung giá, và cưỡng chế ở đâu.**
 
@@ -96,7 +96,7 @@ bước 3 là rủi ro SỐNG CÒN        — bước 4 là rủi ro tiền
 Việc này có hệ quả thật cho bài test: SKU mẫu duy nhất có khung giá thuộc một
 thương hiệu HẠN CHẾ, nên bước 3 chặn trước và bài test đỏ vì một lý do KHÁC.
 Bài test phải tự dựng SKU thương hiệu MỞ kèm khung giá — xem
-`internal/app/api_khung_gia_test.go`.
+`internal/app/api_price_range_test.go`.
 
 ### Thất bại theo hướng ĐÓNG
 
@@ -176,8 +176,8 @@ kernel. Đó là cái giá của việc nó thật sự được dùng.
 
 ## Liên quan
 
-- [ADR-0021](0021-ranh-gioi-commerce-kernel.md) — ranh giới kernel đo được; để `pricing` chưa xếp
-- [ADR-0022](0022-microkernel-kernel-on-dinh.md) — microkernel; kernel ổn định
+- [ADR-0021](0021-commerce-kernel-boundary.md) — ranh giới kernel đo được; để `pricing` chưa xếp
+- [ADR-0022](0022-microkernel-stable-kernel.md) — microkernel; kernel ổn định
 - [ADR-0007](0007-marketplace-order-model.md) — `Offer` là primitive
 - [04-modules/pricing.md](../04-modules/pricing.md) — đặc tả module
 - P3-79 (quyết định này) · P3-88 (`NeedsReview` chưa đi đâu)

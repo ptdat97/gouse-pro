@@ -37,7 +37,7 @@ var SystemClock Clock = systemClock{}
 // # Con số 8 đến từ ĐO, không phải từ cảm giác
 //
 // Bản đầu là 3 và chưa từng được đo. Phép đo tải 04/09 cho thấy nó quá
-// thấp cho một dòng tồn kho nóng — xem docs/09-operations/do-tai.md mục 2:
+// thấp cho một dòng tồn kho nóng — xem docs/09-operations/load-testing.md mục 2:
 //
 //	maxRetries=3   455/500 đơn thành công, 45 lượt bị TỪ CHỐI
 //	maxRetries=8   500/500 đơn thành công, 0 lượt bị từ chối

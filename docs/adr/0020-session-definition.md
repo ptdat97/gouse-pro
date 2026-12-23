@@ -228,7 +228,7 @@ Giảm rủi ro bằng cách đặt tên nói rõ mẫu số, và bằng mô t�
 
 - P3-50, P3-51 trong [../10-roadmap/backlog.md](../10-roadmap/backlog.md) —
   cách lỗi này được tìm ra, hai lần, từ hai hướng khác nhau
-- [0016-phien-ban-event.md](0016-phien-ban-event.md) — quy tắc tăng phiên
+- [0016-event-versioning.md](0016-event-versioning.md) — quy tắc tăng phiên
   bản payload, áp dụng cho bước 3
 - `docs/04-modules/analytics.md` mục 13 — phễu từng bước thuộc Phase 2;
   ADR này KHÔNG mở phạm vi đó, nó chỉ làm cho hai chỉ số đã hứa nói thật

@@ -141,7 +141,7 @@ func main() {
 	}
 
 	// KICH_BAN chọn phép đo. Mặc định giữ nguyên kịch bản cũ để lệnh ghi
-	// trong docs/09-operations/do-tai.md vẫn chạy đúng như tài liệu nói.
+	// trong docs/09-operations/load-testing.md vẫn chạy đúng như tài liệu nói.
 	switch os.Getenv("KICH_BAN") {
 	case "datdon":
 		runPlaceOrder()

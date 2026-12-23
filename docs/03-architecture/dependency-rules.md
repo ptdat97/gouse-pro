@@ -180,7 +180,7 @@ Chiều NGƯỢC lại được phép: extension đọc kernel qua cổng công 
 dữ liệu qua event. `affiliate` import `order` là đúng.
 
 Xem [microkernel.md](microkernel.md) và
-[ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md).
+[ADR-0022](../adr/0022-microkernel-stable-kernel.md).
 
 ### Ví dụ vi phạm điển hình và cách sửa
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { maLuotTruyCap } from "../packages/api-client/src/luot-truy-cap";
+import { maLuotTruyCap } from "../packages/api-client/src/visit";
 
 /**
  * Mã LƯỢT TRUY CẬP là thứ nối nửa trên của phễu với nửa dưới.

@@ -106,7 +106,7 @@ func highestMigration() (newest int64, dir string, err error) {
 	if !ok {
 		return 0, "", errors.New("không xác định được đường dẫn gói testdb")
 	}
-	// <root>/internal/platform/testdb/khuon.go → <root>
+	// <root>/internal/platform/testdb/template.go → <root>
 	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(self))))
 	dir = filepath.Join(root, "migrations")
 

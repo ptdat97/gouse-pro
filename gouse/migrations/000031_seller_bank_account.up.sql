@@ -22,7 +22,7 @@
 -- ngay cột bên cạnh.
 --
 -- Mã hóa: AES-256-GCM, khóa từ ENCRYPTION_KEY. Xem
--- docs/adr/0014-ma-hoa-truong-nhay-cam.md để biết vì sao chọn thế và
+-- docs/adr/0014-sensitive-field-encryption.md để biết vì sao chọn thế và
 -- những gì CHƯA làm (xoay khóa, KMS).
 ALTER TABLE seller
     ADD COLUMN bank_code               TEXT NOT NULL DEFAULT '',

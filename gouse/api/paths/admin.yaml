@@ -435,7 +435,7 @@ payouts:
   # x-phase: đường dẫn này thuộc GIAI ĐOẠN SAU, chưa có tuyến ở mã nguồn.
   #
   # Nhãn này KHÔNG phải chú thích: một bài kiểm tự động đọc nó (xem
-  # internal/app/routes_phoi_bay_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
+  # internal/app/route_exposure_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
   # tuyến sẽ làm bộ test đỏ, và nhãn còn đây sau khi tuyến đã có cũng vậy.
   #
   # Nhờ vậy khoảng cách giữa đặc tả và mã là CÓ CHỦ Ý và đo được, thay vì
@@ -632,7 +632,7 @@ production_orders:
   # x-phase: đường dẫn này thuộc GIAI ĐOẠN SAU, chưa có tuyến ở mã nguồn.
   #
   # Nhãn này KHÔNG phải chú thích: một bài kiểm tự động đọc nó (xem
-  # internal/app/routes_phoi_bay_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
+  # internal/app/route_exposure_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
   # tuyến sẽ làm bộ test đỏ, và nhãn còn đây sau khi tuyến đã có cũng vậy.
   #
   # Nhờ vậy khoảng cách giữa đặc tả và mã là CÓ CHỦ Ý và đo được, thay vì
@@ -753,7 +753,7 @@ replenishment_suggestions:
   # x-phase: đường dẫn này thuộc GIAI ĐOẠN SAU, chưa có tuyến ở mã nguồn.
   #
   # Nhãn này KHÔNG phải chú thích: một bài kiểm tự động đọc nó (xem
-  # internal/app/routes_phoi_bay_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
+  # internal/app/route_exposure_test.go). Đường dẫn KHÔNG có nhãn mà thiếu
   # tuyến sẽ làm bộ test đỏ, và nhãn còn đây sau khi tuyến đã có cũng vậy.
   #
   # Nhờ vậy khoảng cách giữa đặc tả và mã là CÓ CHỦ Ý và đo được, thay vì

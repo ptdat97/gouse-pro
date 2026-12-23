@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from "./error";
-import { maLuotTruyCap } from "./luot-truy-cap";
+import { maLuotTruyCap } from "./visit";
 
 /**
  * Client gọi API Go backend.

@@ -7,7 +7,7 @@ import { settlementTone } from "../apps/admin/src/lib/status";
  *
  * Bài này kiểm phần quyết định được ở mức hàm thuần: sắc thái trạng thái, và
  * logic "trạng thái nào có nút nào". Phần còn lại (hộp thoại lý do, lời gọi
- * API) do bài tích hợp Go gác — xem `internal/app/api_ky_doi_soat_test.go`.
+ * API) do bài tích hợp Go gác — xem `internal/app/api_settlement_signing_test.go`.
  */
 
 test("DRAFT là trạng thái CẦN NGƯỜI LÀM GÌ, không phải trung tính", () => {

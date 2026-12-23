@@ -14,7 +14,7 @@ import { Alert, Button, Input } from "@fc/ui";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-import { chonBanDau, doiMau, gomTheoMau } from "@/lib/chon-hang";
+import { chonBanDau, doiMau, gomTheoMau } from "@/lib/variant-selection";
 import { money } from "@/lib/format";
 import { useShop } from "@/lib/shop";
 
@@ -43,7 +43,7 @@ type Offer = NonNullable<ProductOffers["data"]>[number];
  * hiệu hóa. Ẩn đi thì khách kết luận thương hiệu không làm size của mình
  * và rời đi — thay vì biết là tạm hết.
  *
- * # Việc gom dữ liệu nằm ở lib/chon-hang.ts
+ * # Việc gom dữ liệu nằm ở lib/variant-selection.ts
  *
  * Đó là logic thuần, có test riêng chạy không cần trình duyệt. Ở đây chỉ
  * còn việc hiển thị và nối sự kiện.

@@ -28,7 +28,7 @@ import {
   productStatusLabel,
   productTone,
   slugTu,
-} from "@/lib/san-pham";
+} from "@/lib/product";
 import { useSession } from "@/lib/session";
 
 type Product = NonNullable<MyProducts["data"]>[number];

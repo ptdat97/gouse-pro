@@ -13,9 +13,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 
-import { BoLocMau } from "@/components/bo-loc-mau";
+import { BoLocMau } from "@/components/color-filter";
 import { money } from "@/lib/format";
-import { docMauTuURL, NHOM_MAU } from "@/lib/mau";
+import { docMauTuURL, NHOM_MAU } from "@/lib/color";
 import { useShop } from "@/lib/shop";
 
 /**

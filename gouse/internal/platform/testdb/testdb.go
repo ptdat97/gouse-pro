@@ -208,7 +208,7 @@ func DSN(t *testing.T) string {
 func provision(template, slug string) (dsn, name string, err error) {
 	// Kiểm khuôn TRƯỚC khi sao: sao một khuôn tụt hậu thì mọi database của
 	// mọi gói tụt theo, và cách hỏng không nói gì về migration. Xem
-	// `khuon.go`.
+	// `template.go`.
 	if err := checkTemplateMigrated(template); err != nil {
 		return "", "", err
 	}

@@ -13,7 +13,7 @@
 // Kernel không biết tỷ lệ hoa hồng, không biết ai chịu chi phí, không biết
 // mô hình quy công nào đang dùng.
 //
-// [ADR-0021]: ../../../../docs/adr/0021-ranh-gioi-commerce-kernel.md
+// [ADR-0021]: ../../../../docs/adr/0021-commerce-kernel-boundary.md
 package domain
 
 import (

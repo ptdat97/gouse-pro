@@ -8,7 +8,7 @@
 -- Cả hai đọc-sửa-ghi ở hai giao dịch rời. Ai ghi sau thắng, bản ghi của
 -- người kia biến mất — không lỗi, không cảnh báo.
 --
--- Kiểm chứng trước khi thêm (internal/app/api_donhang_dua_test.go): dừng
+-- Kiểm chứng trước khi thêm (internal/app/api_order_race_test.go): dừng
 -- lượt hủy đúng giữa lúc đọc và lúc ghi, cho lượt bàn giao chạy trọn, rồi
 -- thả. Đơn đã SHIPPED bị ghi thành CANCELLED, và lệnh hủy báo THÀNH CÔNG.
 --

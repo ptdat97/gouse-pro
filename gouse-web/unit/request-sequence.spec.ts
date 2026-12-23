@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { ThuTuLuot } from "../apps/storefront/src/lib/thu-tu-luot";
+import { ThuTuLuot } from "../apps/storefront/src/lib/request-sequence";
 
 /**
  * Kịch bản THẬT mà quy tắc này sinh ra để chặn.

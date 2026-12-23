@@ -153,7 +153,7 @@ Giao diện nói rõ điều này trước khi xác nhận.
 
 ## Liên quan
 
-- [Kiểm kê cấu hình nghiệp vụ](../09-operations/cau-hinh-nghiep-vu.md) —
+- [Kiểm kê cấu hình nghiệp vụ](../09-operations/business-configuration.md) —
   danh sách SỐNG: tham số nào đã sửa được, tham số nào còn nằm cứng trong
   mã và phải đưa lên, tham số nào cố ý giữ cứng. ADR này quyết định QUY
   TẮC; danh sách thay đổi mỗi lần thêm một tham số nên nó không sống ở đây.

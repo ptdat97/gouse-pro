@@ -16,7 +16,7 @@ import {
 } from "@fc/api-client";
 import * as React from "react";
 
-import { ThuTuLuot } from "./thu-tu-luot";
+import { ThuTuLuot } from "./request-sequence";
 
 /**
  * Trạng thái cửa hàng dùng chung: client gọi API và giỏ hàng.

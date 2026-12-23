@@ -26,7 +26,7 @@
 // R3 nghiêm trọng nhất và KHÔNG có ngoại lệ: một bên nhận không bao giờ
 // chạy là mã người ta tin là đang chạy.
 //
-// R4 gác tầng NỐI DÂY thay vì hợp đồng event: xem `bo_ben_nhan.go`. Nó ra
+// R4 gác tầng NỐI DÂY thay vì hợp đồng event: xem `receiver_sets.go`. Nó ra
 // đời 01/10/2026, sau khi một phép phá KHÔNG ĐỎ cho thấy bộ bên nhận của
 // test tích hợp thiếu đường ra của kho suốt nhiều tháng (P3-86).
 //

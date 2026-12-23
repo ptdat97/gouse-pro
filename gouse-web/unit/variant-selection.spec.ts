@@ -5,7 +5,7 @@ import {
   doiMau,
   gomTheoMau,
   type MotMau,
-} from "../apps/storefront/src/lib/chon-hang";
+} from "../apps/storefront/src/lib/variant-selection";
 
 /**
  * Dữ liệu giống hệt hình dạng API thật trả về: danh sách biến thể PHẲNG,

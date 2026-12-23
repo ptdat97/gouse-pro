@@ -41,7 +41,7 @@ import (
 // theo cách READ COMMITTED làm việc.
 //
 // Cơ chế đầy đủ và cách dựng lại nó một cách XÁC ĐỊNH nằm ở
-// nha_hai_lan_test.go. Bài đó chặn đúng khe giữa hai lần đọc bằng đồng
+// double_release_test.go. Bài đó chặn đúng khe giữa hai lần đọc bằng đồng
 // hồ tiêm vào, nên không phụ thuộc may rủi.
 //
 // Hai đường nhả CÓ THẬT chạy song song trong hệ thống: `releaseAll` khi

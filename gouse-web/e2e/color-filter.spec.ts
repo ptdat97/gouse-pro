@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchApi } from "./loi-mang";
+import { watchApi } from "./network-errors";
 
 /**
  * Bộ lọc màu của danh mục.

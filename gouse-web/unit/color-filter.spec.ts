@@ -4,7 +4,7 @@ import {
   docMauTuURL,
   NHOM_MAU,
   nhomMauHienThi,
-} from "../apps/storefront/src/lib/mau";
+} from "../apps/storefront/src/lib/color";
 
 /**
  * Bộ lọc màu của cửa hàng.

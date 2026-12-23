@@ -138,7 +138,7 @@ nhà bán bàn giao    → worker  → ApplyFulfillmentProgress
 
 Đọc-sửa-ghi ở hai giao dịch rời. Ai ghi sau thắng.
 
-Tái hiện xác định (`internal/app/api_donhang_dua_test.go`), dùng cổng tiêm
+Tái hiện xác định (`internal/app/api_order_race_test.go`), dùng cổng tiêm
 đồng hồ của module order: dừng lượt hủy đúng giữa lúc đọc và lúc ghi, cho
 lượt bàn giao chạy trọn, rồi thả. Đơn **đã SHIPPED bị ghi thành
 CANCELLED**, và lệnh hủy báo THÀNH CÔNG. Hàng đã rời kho mà hệ thống tin
@@ -154,7 +154,7 @@ làm mọi lần chuyển trạng thái TIẾP THEO thất bại; quên `SourceC
 làm bất biến "một phiên một đơn" mất chỗ dựa. Trình biên dịch không nhắc,
 vì thiếu trường chỉ là giá trị rỗng hợp lệ.
 
-Đã thêm `internal/modules/order/vong_doc_ghi_test.go` so từng trường bằng
+Đã thêm `internal/modules/order/read_write_cycle_test.go` so từng trường bằng
 phản chiếu, nên danh sách tự dài ra khi domain thêm trường. Ghi rõ giới
 hạn của nó ngay trong bài: phép so bằng phản chiếu KHÔNG bắt được trường
 có giá trị rỗng — `Version` của đơn mới bằng 0 — nên có thêm một khẳng
@@ -483,7 +483,7 @@ còn thiếu thật, không phải chi tiết bỏ qua được. Nhưng số tà
 hàng là dữ liệu tài chính nhạy cảm, và `internal/platform/privacy` hiện
 chỉ có băm địa chỉ IP — chưa có mã hóa trường.
 
-**Đã giải quyết** — xem [ADR-0014](../adr/0014-ma-hoa-truong-nhay-cam.md):
+**Đã giải quyết** — xem [ADR-0014](../adr/0014-sensitive-field-encryption.md):
 AES-256-GCM, khóa từ `ENCRYPTION_KEY`, số đầy đủ KHÔNG nằm trong entity,
 bốn số cuối lưu riêng ở dạng rõ để hiển thị.
 
@@ -534,7 +534,7 @@ mục 2): thêm `checkout.version` và ràng buộc phiên bản vào `Save`. Xu
 khóa lạc quan đúng hơn khóa bi quan.
 
 **Chưa làm vì:** cần một bài tái hiện xác định trước, theo đúng cách
-`internal/modules/inventory/nha_hai_lan_test.go` đã làm — chặn đúng khe
+`internal/modules/inventory/double_release_test.go` đã làm — chặn đúng khe
 giữa hai lần đọc bằng đồng hồ tiêm vào, thay vì bắn nhiều lượt song song
 và trông chờ may rủi. Module checkout chưa có cổng tiêm đồng hồ tương
 đương; cần kiểm xem có sẵn không trước khi thêm.
@@ -1025,7 +1025,7 @@ Kiểm chứng: nhịp tim ĐẬP LẠI sau 10 giây (không phải đặt một
 > định. Nguyên nhân là khe hở READ COMMITTED giữa hai câu SELECT trong
 > cùng một giao dịch — không phải cuộc đua kinh điển như phần dưới đoán.
 > Xem [ADR-0013](../adr/0013-write-transaction-boundary.md) phụ lục và
-> `internal/modules/inventory/nha_hai_lan_test.go`.
+> `internal/modules/inventory/double_release_test.go`.
 >
 > Phần dưới giữ nguyên làm ghi chép quá trình điều tra.
 
@@ -1167,7 +1167,7 @@ mặc định 1. Cái CHƯA có là mọi thứ khác:
 tiến trình worker CŨ còn sống đã tiêu thụ event mới và **âm thầm bỏ qua**
 trường mới. Không lỗi, không log — chỉ là đơn thực hiện thiếu địa chỉ.
 
-**Quyết định nằm ở [ADR-0016](../adr/0016-phien-ban-event.md).** Viết ADR
+**Quyết định nằm ở [ADR-0016](../adr/0016-event-versioning.md).** Viết ADR
 trước là bắt buộc ở đây chứ không phải nghi thức: cách sửa hiển nhiên —
 "bên nhận không hiểu thì trả lỗi" — đụng thẳng vào cơ chế thử lại, nơi mọi
 lỗi tăng `attempts` và chạm 5 là `dead_lettered_at` VĨNH VIỄN. Tức là nó
@@ -1212,7 +1212,7 @@ tự dọn — cố ý, vì tự dọn nghĩa là tự vứt dữ liệu.
 | ADR | Vì sao liên quan |
 |---|---|
 | [0006](../adr/0006-internal-events.md) | Outbox và ranh giới giao dịch của event — nền của PH-7, PH-8 |
-| [0016](../adr/0016-phien-ban-event.md) | **Phiên bản event và thứ tự triển khai — chính là PH-7** |
+| [0016](../adr/0016-event-versioning.md) | **Phiên bản event và thứ tự triển khai — chính là PH-7** |
 | [0007](../adr/0007-marketplace-order-model.md) | Tách Order / FulfillmentOrder — nền của tách đơn nhiều nhà bán |
 | [0008](../adr/0008-financial-ledger.md) | Sổ cái bất biến — nền của idempotency thanh toán |
 | [0011](../adr/0011-audit-log.md) | Audit log cùng giao dịch với thao tác — PH-10 |
@@ -1246,7 +1246,7 @@ CHỪNG. Chú thích của chính cổng ấy ghi giả định sai: *"tiến tr
 giữa chừng thì phiên hết hạn bình thường, không có trạng thái nào kẹt
 lại"* — đúng nếu chết TRƯỚC khi tạo đơn, sai hẳn nếu chết SAU.
 
-**Cách dựng lại** (`internal/app/api_ph8_ranhgioi_test.go`): trigger
+**Cách dựng lại** (`internal/app/api_outbox_boundary_test.go`): trigger
 PostgreSQL từ chối ghi riêng event `checkout.completed`. Chặn theo LOẠI
 chứ không chặn cả bảng là điểm mấu chốt — `PlaceOrder` cũng ghi outbox,
 nên chặn cả bảng làm bước 2 hỏng trước và khe hở không bao giờ mở ra. Lần
@@ -1296,7 +1296,7 @@ không thử lại (trong khi thử lại mới là việc đúng), và giám s�
 `payment` được MIỄN TRỪ có ghi lý do: xung đột của nó chỉ đến từ đường
 worker, thêm ánh xạ HTTP sẽ là mã chết.
 
-**Cưỡng chế bằng test** (`internal/app/api_xungdot_version_test.go`): quét
+**Cưỡng chế bằng test** (`internal/app/api_version_conflict_test.go`): quét
 mã nguồn, mọi module vừa có khóa lạc quan vừa có route GHI thì phải ánh xạ
 `ErrVersionConflict`; kèm một bài đo hành vi thật (8 request `PATCH
 /api/v1/me` song song) khẳng định không bao giờ ra 5xx.
@@ -1543,14 +1543,14 @@ Còn phải rà:
 
 ```text
 ✅ một bảng liệt kê MỌI resource × MỌI vai trò `[XONG 30/08]`
-   `internal/app/api_ma_tran_quyen_test.go` — 175 cặp (đường × vai trò).
+   `internal/app/api_permission_matrix_test.go` — 175 cặp (đường × vai trò).
    Bài sẵn có chỉ thử MỘT vai trò sai (CUSTOMER) nên bắt được "quên bọc
    RequireRole" mà KHÔNG bắt được "bọc NHẦM vai trò" — lỗi nguy hiểm hơn:
    route sổ cái bọc `OPS_MERCHANDISING` vẫn chặn khách, vẫn xanh mọi test,
    trong khi nhân viên hàng hóa đọc được sổ cái. Kèm bài phủ bắt buộc mọi
    đường mới phải có nhóm trong ma trận.
 ✅ rate limit cho ĐĂNG NHẬP `[XONG 30/08]`
-   `httpserver.RateLimitFailures` + `internal/app/api_gioihan_dangnhap_test.go`.
+   `httpserver.RateLimitFailures` + `internal/app/api_login_limit_test.go`.
    Rà lại mới thấy mô hình đe dọa ban đầu ghi sai: khóa theo TÀI KHOẢN
    (`identity.MaxFailedAttempts` = 5, khóa 15 phút) ĐÃ chặn việc dò mật khẩu
    một tài khoản. Lỗ thật còn hở là RẢI MẬT KHẨU — một mật khẩu phổ biến thử
@@ -1563,7 +1563,7 @@ Còn phải rà:
    /api/v1/orders/{id}` nằm sau xác thực). Khi nào có thì phải kèm giới hạn.
 ⬜ bộ đếm rate limit nằm trong bộ nhớ (P3-16) — N bản sao = N lần hạn mức
 ✅ test khẳng định response công khai KHÔNG chứa dữ liệu nội bộ `[XONG 30/08]`
-   `internal/app/api_ro_ri_test.go` — HAI lớp độc lập trên 8 đường công khai:
+   `internal/app/api_data_leak_test.go` — HAI lớp độc lập trên 8 đường công khai:
    danh sách ĐEN tên trường (duyệt đệ quy, bắt cả object lồng), và MỒI theo
    GIÁ TRỊ (nạp chuỗi độc nhất vào cột nội bộ rồi tìm trong phản hồi).
    Lớp hai kiếm được chỗ đứng: phá bằng cách trả `legal_name` dưới tên
@@ -1623,11 +1623,11 @@ Xếp sau có chủ ý: đo hiệu năng của một hệ thống chưa chứng 
 
 | # | Việc | Trạng thái |
 |---|---|---|
-| PH-15 | Load test đường thanh toán | ✅ tìm ra lỗi thật: 9% lượt mua bị từ chối khi kho đầy — xem do-tai.md mục 2 |
-| PH-16 | Giữ hàng đồng thời · đặt đơn đồng thời | ✅ 1000 đơn/200 luồng, 0 lỗi — do-tai.md mục 2 |
-| PH-17 | Nhà bán cập nhật tồn kho đồng thời | ✅ nhà bán KHÔNG phải nguyên nhân; trần 1 dòng ~1000 lượt/giây — do-tai.md mục 4 |
-| PH-18 | Tranh chấp database · connection pool | ✅ đo được: pool cạn liên tục nhưng 0 lượt bỏ cuộc — do-tai.md mục 3 |
-| PH-19 | Thông lượng outbox · số worker chạy song song · bão thử lại | ✅ 20 → 2619 event/giây; phục hồi 7,5 phút → 8 giây — do-tai.md mục 5 |
+| PH-15 | Load test đường thanh toán | ✅ tìm ra lỗi thật: 9% lượt mua bị từ chối khi kho đầy — xem load-testing.md mục 2 |
+| PH-16 | Giữ hàng đồng thời · đặt đơn đồng thời | ✅ 1000 đơn/200 luồng, 0 lỗi — load-testing.md mục 2 |
+| PH-17 | Nhà bán cập nhật tồn kho đồng thời | ✅ nhà bán KHÔNG phải nguyên nhân; trần 1 dòng ~1000 lượt/giây — load-testing.md mục 4 |
+| PH-18 | Tranh chấp database · connection pool | ✅ đo được: pool cạn liên tục nhưng 0 lượt bỏ cuộc — load-testing.md mục 3 |
+| PH-19 | Thông lượng outbox · số worker chạy song song · bão thử lại | ✅ 20 → 2619 event/giây; phục hồi 7,5 phút → 8 giây — load-testing.md mục 5 |
 
 **Bất biến phải chứng minh được, không phải mong đợi:** `[XONG 06/09]`
 
@@ -2100,7 +2100,7 @@ Mẫu dưới 10 đơn thì KHÔNG chấm: gian hàng mới mở có 3 đơn, h�
 và bị chấm NGHIÊM TRỌNG — con số đó nói về cỡ mẫu, không nói về chất lượng.
 
 **SLA 48 giờ giờ SỬA ĐƯỢC từ giao diện quản trị** `[04/09]` — không cần
-build lại. Xem [ADR-0015](../adr/0015-cau-hinh-van-hanh.md). Con số mặc
+build lại. Xem [ADR-0015](../adr/0015-operational-configuration.md). Con số mặc
 định vẫn là 48 và vẫn chưa qua sản phẩm duyệt, nhưng nó không còn khóa
 cứng trong mã.
 
@@ -2591,7 +2591,7 @@ chặn tất cả, và ở production không có giá trị mặc định.
 | P3-31 | **Không hạn đổi trả nào được cưỡng chế** | ✅ xong (11/09) — khách trả hàng sau bao lâu cũng được, kể cả khi nhà bán đã rút tiền |
 | P3-30 | **Hủy cả ĐƠN không nhả kho** | ✅ xong (11/09) — đường ra kho chỉ mở cho đơn THỰC HIỆN. Xem ghi chú |
 | P3-29 | **Chi phí trả hãng vận chuyển chưa có bút toán nào** | ✅ xong (08/09) — doanh thu phí ship đang bị thổi lên. Giá hãng phải KHAI, xem ghi chú |
-| P3-3 | E2E: Product → Offer → Cart → Checkout → Order → Payment → Fulfillment | ✅ xong (07/09) — `api_chuoi_day_du_test.go`; và nó tìm ra một khoản tiền không nằm ở đâu trong sổ. Xem ghi chú |
+| P3-3 | E2E: Product → Offer → Cart → Checkout → Order → Payment → Fulfillment | ✅ xong (07/09) — `api_full_chain_test.go`; và nó tìm ra một khoản tiền không nằm ở đâu trong sổ. Xem ghi chú |
 | P3-4 | Rate limit (`429` + `X-RateLimit-*`) | ✅ xong — xem ghi chú dưới bảng |
 | P3-5 | 2FA cho `ADMIN` và `OPS_FINANCE` | Tăng cường SAU phát hành — chủ dự án đã gỡ khỏi điều kiện chặn (15/08) |
 | P3-6 | Observability: metrics, tracing | |
@@ -2616,7 +2616,7 @@ chặn tất cả, và ở production không có giá trị mặc định.
 | P3-25 | **Toàn bộ phía GHI của product không có endpoint nào** | ✅ xong (11/09) — nhà bán tạo, vận hành duyệt. Lần thứ MƯỜI MỘT của dạng lỗi mục 8 |
 | P3-26 | **Webhook vận chuyển MẤT thì không ai biết** (yêu cầu 5) | ✅ nửa nội bộ xong (07/09) — đo được 20 gói kẹt thật. Xem ghi chú |
 | P3-27 | **Chỉ số đối soát tiền KHÔNG AI CANH; và một cảnh báo critical kêu oan vĩnh viễn** | ✅ xong (07/09) — promtool nay chạy trong CI. Xem ghi chú |
-| P3-28 | **Giao hàng và ghi sổ đều chạy TRƯỚC khi tiền về** | ✅ xong (07/09) — A2 + B1 + đảo 3110 bút toán + ma trận E2E. [ADR-0018](../adr/0018-checkout-completed-khong-phai-da-tra-tien.md) |
+| P3-28 | **Giao hàng và ghi sổ đều chạy TRƯỚC khi tiền về** | ✅ xong (07/09) — A2 + B1 + đảo 3110 bút toán + ma trận E2E. [ADR-0018](../adr/0018-checkout-completed-is-not-paid.md) |
 
 **P3-9 — phần GHI NHẬN đã xong (06/09); phần THU TIỀN vẫn chặn.**
 
@@ -2895,8 +2895,8 @@ và không ai truy được nguyên nhân về đúng commit đã gây ra. Nay c
 
 **P3-1 — đã xong (05/09).** Dòng "chỉ kiểm chứng bằng curl thủ công" đã
 lạc hậu từ lâu: đường auth có `api_auth_test.go`,
-`api_gioihan_dangnhap_test.go`, `api_dem_thatbai_test.go`,
-`api_ma_tran_quyen_test.go`, `api_phamvi_hong_test.go`; endpoint audit-log
+`api_login_limit_test.go`, `api_failure_metrics_test.go`,
+`api_permission_matrix_test.go`, `api_bad_seller_scope_test.go`; endpoint audit-log
 đã được khóa về xác thực, vai trò và trần trang.
 
 **Phần THẬT SỰ còn thiếu là bộ lọc theo NGÀY của endpoint** — và viết bài
@@ -3227,7 +3227,7 @@ sẵn (`product.variants[].skus[]` và `offer.sku_id`); thiếu là ở giao di�
 **Đã dựng lại thành ba bước, đúng thứ tự khách nghĩ: màu → size → nhà bán.**
 Màu và size xác định MÓN HÀNG (một SKU); nhà bán chỉ là mua món đó của ai.
 
-Việc gom biến thể phẳng thành cây màu → size nằm ở `lib/chon-hang.ts` dưới
+Việc gom biến thể phẳng thành cây màu → size nằm ở `lib/variant-selection.ts` dưới
 dạng hàm THUẦN, có test riêng chạy không cần trình duyệt (10 test). Giao
 diện chỉ còn hiển thị và nối sự kiện.
 
@@ -3475,7 +3475,7 @@ Bài này trước nay KHÔNG viết được: mắt xích PAYMENT không tồn 
 `payment_intent` chỉ có từ PH-36 (06/09), và `order.paid` — thứ nối tiền về
 với việc giao hàng — chỉ có từ ADR-0018 (07/09).
 
-`internal/app/api_chuoi_day_du_test.go` đi hết chuỗi qua HTTP thật và
+`internal/app/api_full_chain_test.go` đi hết chuỗi qua HTTP thật và
 khẳng định TRẠNG THÁI TIỀN ở từng chặng, không chỉ mã HTTP:
 
 ```text
@@ -3607,7 +3607,7 @@ sửa: thêm một bút toán còn thiếu vào quá khứ là quyết định k
 **P3-28 — `checkout.completed` bị dùng như "đã trả tiền" (07/09).**
 
 Đi tìm việc cho P3-3 (E2E đủ chuỗi) thì thấy chuỗi này đứt ở một chỗ khác
-hẳn chỗ đang tìm. Chi tiết ở [ADR-0018](../adr/0018-checkout-completed-khong-phai-da-tra-tien.md);
+hẳn chỗ đang tìm. Chi tiết ở [ADR-0018](../adr/0018-checkout-completed-is-not-paid.md);
 tóm tắt:
 
 ```text
@@ -3698,12 +3698,12 @@ trả trước THÀNH CÔNG   TestThuTienXongThiMoKhoaGiaoHang · BB5
 trả trước THẤT BẠI     TestMT_TraTruocThatBaiThiHangVanNamIm
 COD                    TestDonCODGiaoDuocNgay · BB2
 thu tiền ĐỒNG THỜI     TestMT_ThuTienDongThoiChiGhiMotLan (4 goroutine THẬT)
-phát lại webhook       api_webhook_thanhtoan_test.go — đã có từ trước
+phát lại webhook       api_payment_webhook_test.go — đã có từ trước
 phát lại order.paid    TestMT_PhatLaiOrderPaidKhongLamHaiLan · BB6
 ```
 
 Sáu bất biến (BB1–BB6) viết thành test thay vì tài liệu — xem
-`internal/e2e/bat_bien_thanh_toan_test.go`. Không module nào một mình kiểm
+`internal/e2e/payment_invariants_test.go`. Không module nào một mình kiểm
 được chúng.
 
 **Một trường GHI mà không ĐỌC, tự gây ra trong chính commit chống nó:**
@@ -4191,7 +4191,7 @@ dịch, không gây lỗi khởi động, và không test nào của module bắ
 test của module gọi thẳng mux của module, nơi tuyến CÓ mặt. Nó chỉ hiện ra
 dưới dạng 404 với khách thật.
 
-[routes_phoi_bay_test.go](../../gouse/internal/app/routes_phoi_bay_test.go)
+[route_exposure_test.go](../../gouse/internal/app/route_exposure_test.go)
 nay canh cả hai chiều bằng cách đọc mã nguồn (`http.ServeMux` không cho
 liệt kê lại mẫu đã đăng ký):
 
@@ -4383,7 +4383,7 @@ của khách: 02:00 ngày 12/09 giờ Việt Nam là 19:00 ngày **11/09** theo 
 
 #### Hàng rào cho cả LỚP lỗi này
 
-[khu_hoi_test.go](../../gouse/internal/modules/fulfillment/infrastructure/postgres/khu_hoi_test.go)
+[round_trip_test.go](../../gouse/internal/modules/fulfillment/infrastructure/postgres/round_trip_test.go)
 lưu rồi đọc lại một thực thể có MỌI trường khác rỗng, và đối chiếu từng
 trường. Hai thiết kế làm nó không tự mắc lại chính lỗi nó canh:
 
@@ -4411,7 +4411,7 @@ từng được đưa ra.
 
 ADR-0015 nói rõ CƠ CHẾ và QUY TẮC phân loại, nhưng không ai giữ **bản kiểm
 kê**: con số nghiệp vụ nào còn nằm cứng trong mã.
-[docs/09-operations/cau-hinh-nghiep-vu.md](../09-operations/cau-hinh-nghiep-vu.md)
+[docs/09-operations/business-configuration.md](../09-operations/business-configuration.md)
 là danh sách đó, xếp theo mức ảnh hưởng tới **tiền của người khác**:
 
 ```text
@@ -4564,7 +4564,7 @@ nhận. Đo trên sổ cái thật: **0 bút toán THU TIỀN trong toàn hệ t
 
 Đã thêm cột `paid_at` (migration 000050) và ghi nhận ở
 `ApplyFulfillmentProgress` khi đơn COD giao TRỌN. Chi tiết quyết định nằm ở
-phần bổ sung của [ADR-0018](../adr/0018-checkout-completed-khong-phai-da-tra-tien.md).
+phần bổ sung của [ADR-0018](../adr/0018-checkout-completed-is-not-paid.md).
 
 `PaymentMethod.CollectOnDelivery()` — hàm từng nằm trong danh sách "không ai
 gọi" của mục 8 — nay có bên gọi thật.
@@ -4584,7 +4584,7 @@ chứng đủ: chỗ này cần hàng rào, không cần thêm lời nhắc.
 
 ### Hàng rào, và một bài test xanh vì lý do sai
 
-[khu_hoi_test.go](../../gouse/internal/modules/order/infrastructure/postgres/khu_hoi_test.go)
+[round_trip_test.go](../../gouse/internal/modules/order/infrastructure/postgres/round_trip_test.go)
 theo đúng khuôn đã dùng cho fulfillment: reflect bắt buộc mọi trường khác
 rỗng, và danh sách liệt kê trường được phép rỗng lúc TẠO chứ không liệt kê
 trường phải khứ hồi.
@@ -7135,7 +7135,7 @@ thao tác CHƯA CÓ ROUTE     trả 404, và bài rà kết luận "không bắt
 chặn ở lớp KHÁC            webhook chặn ở kiểm CHỮ KÝ trước idempotency
 ```
 
-Cái thứ nhất xử lý bằng cách **đọc chính file `cmd/apicheck/chua_cai.go`**
+Cái thứ nhất xử lý bằng cách **đọc chính file `cmd/apicheck/not_implemented.go`**
 thay vì chép danh sách sang. Sổ ấy nằm trong `package main` nên không
 import được, nhưng chép lại sẽ tạo nguồn sự thật THỨ HAI — và hai danh
 sách cùng nội dung sớm muộn sẽ lệch, đúng thứ dự án này đã gặp với
@@ -7252,7 +7252,7 @@ vẫn trông như CI. Nó là thứ đã lừa được tôi.
 
 ### P3-79 — ĐÃ LÀM 01/10/2026 — `price_constraint`: một bảng có mục đích mà không ai đọc
 
-Đo lúc viết [ADR-0021](../adr/0021-ranh-gioi-commerce-kernel.md): module
+Đo lúc viết [ADR-0021](../adr/0021-commerce-kernel-boundary.md): module
 `pricing` **không module nào import**, và nó không có route nào. Nó chỉ
 được dựng trong `app.go` để gieo dữ liệu mẫu.
 
@@ -7272,7 +7272,7 @@ mục đích ghi rõ trong tài liệu mà không ai đọc. Cùng họ với
 `notification_preference` (tạo ở migration 000015, không dòng mã nào chạm,
 xóa ở 000055) — khác ở chỗ `price_constraint` có lý do tồn tại thật.
 
-**Đã quyết 01/10/2026 — [ADR-0023](../adr/0023-khung-gia-cuong-che-luc-ghi.md):**
+**Đã quyết 01/10/2026 — [ADR-0023](../adr/0023-price-range-enforced-on-write.md):**
 `marketplace` import `pricing` và chặn lúc GHI. `pricing` thành **KERNEL —
 đường mua hàng**.
 
@@ -7435,7 +7435,7 @@ sau này sẽ lại làm mọi bài cũ vỡ vì cùng một lý do.
 
 ### P3-81 — chuỗi quy công đứt ở giữa, và phép thử của ADR-0021
 
-[ADR-0021](../adr/0021-ranh-gioi-commerce-kernel.md) trả lời *"xây Affiliate
+[ADR-0021](../adr/0021-commerce-kernel-boundary.md) trả lời *"xây Affiliate
 phải sửa Core bao nhiêu?"* bằng một dự đoán. Chặng 1 của phép thử biến nó
 thành số đo.
 
@@ -7650,7 +7650,7 @@ Ba đường đã cân:
 
 **Đã quyết 01/10/2026:** thêm `attributed_content_id` vào `order_line`.
 
-Lý do: [ADR-0022](../adr/0022-microkernel-kernel-on-dinh.md) cho phép kernel
+Lý do: [ADR-0022](../adr/0022-microkernel-stable-kernel.md) cho phép kernel
 **CHỞ ĐỊNH DANH**. Một mã nội dung là đúng loại ấy — kernel không tra nó,
 không biết nội dung là gì, cùng khuôn với `attributed_creator_id` đã có.
 Không phải "kernel chở thêm một khái niệm của extension" như bản ghi trước
@@ -7790,7 +7790,7 @@ So với `cmd/worker/main.go`, nó thiếu ba:
 | Thiếu | Lý do |
 |---|---|
 | `supplychain.NewSignalHandler` | ĐÃ ghi trong chú thích: `supplychain` không nằm trong `Modules` của `internal/app` |
-| `payment.NewCarrierCostHandler` | hợp lý: nó cần một nguồn GIÁ, nên `api_chi_phi_van_chuyen_test.go` tự đăng ký kèm giá cố định |
+| `payment.NewCarrierCostHandler` | hợp lý: nó cần một nguồn GIÁ, nên `api_shipping_cost_test.go` tự đăng ký kèm giá cố định |
 | `inventory.NewReleaseHandler` | **không lý do nào** |
 
 Cái thứ ba là **đường RA của kho**. Hệ quả: tới 01/10/2026 mọi bài test lớp
@@ -7843,7 +7843,7 @@ khuôn `cmd/eventcheck` đang làm cho event.
 ### P3-87 — hướng microkernel: tài liệu và danh sách đóng băng nói ngược nhau
 
 `docs/README.md` có `ARCHITECTURE FREEZE` với dòng `✗ module mới`.
-[ADR-0021](../adr/0021-ranh-gioi-commerce-kernel.md) thì lấy việc DỰNG module
+[ADR-0021](../adr/0021-commerce-kernel-boundary.md) thì lấy việc DỰNG module
 mới (`affiliate`) làm phép thử nghiệm thu.
 
 Một người đọc tài liệu rồi đi dựng extension gặp một lệnh cấm; một người đọc
@@ -7933,7 +7933,7 @@ còn tệ hơn để trống, vì một module gán nhãn "kernel" sẽ được
 
 ### P3-88 — `NeedsReview` của khung giá chưa đi đâu
 
-[ADR-0023](../adr/0023-khung-gia-cuong-che-luc-ghi.md) nối
+[ADR-0023](../adr/0023-price-range-enforced-on-write.md) nối
 `pricing.ValidateSellerPrice` vào `marketplace`, và nó trả BA kết quả:
 
 ```text
@@ -8092,7 +8092,7 @@ api-client                      listSettlements · confirmSettlement
 apps/admin/settlements/page.tsx trang, lọc theo trạng thái, hai nút
 components/shell.tsx            mục menu, CHỈ OPS_FINANCE + ADMIN
 lib/status.ts                   settlementTone — DRAFT là `warning`
-unit/ky-doi-soat.spec.ts        6 bài
+unit/settlement-signing.spec.ts        6 bài
 ```
 
 **`GET` cần một chuỗi middleware RIÊNG.** Chuỗi của hai nút có
@@ -8158,7 +8158,7 @@ cầu cho sản xuất không có bài test nào đi qua**.
 
 Đây là miễn trừ duy nhất còn lại của `eventcheck` R4 mà không phải lý do kỹ
 thuật. (`payment.NewCarrierCostHandler` có lý do thật: nó cần một nguồn
-GIÁ, nên `api_chi_phi_van_chuyen_test.go` tự đăng ký kèm giá cố định.)
+GIÁ, nên `api_shipping_cost_test.go` tự đăng ký kèm giá cố định.)
 
 **Quyết định: thêm vào `Modules`.**
 
@@ -8171,8 +8171,8 @@ lọt nhiều tháng — một bên nhận không chạy ở lớp test thì kh�
 ```text
 internal/app/app.go      dựng supplychainModule + vào struct Modules
 api_ledger_test.go       bus.Subscribe(supplychain.NewSignalHandler(...))
-bo_ben_nhan.go           bỏ dòng supplychain khỏi `receiversOnlyInWorker`
-api_tin_hieu_nhu_cau_test.go   HAI bài mới
+receiver_sets.go           bỏ dòng supplychain khỏi `receiversOnlyInWorker`
+api_demand_signal_test.go   HAI bài mới
 ```
 
 Thứ tự: nối dây TRƯỚC, bỏ sổ SAU.
@@ -8225,7 +8225,7 @@ miễn trừ.
 ### P3-91 — ĐÃ LÀM 30/10/2026 — khép đổi tên ở tầng DB, và hàng rào thứ năm
 
 Ba migration (000063/64/65) và một hàng rào mới. Xem
-[quy-uoc-dat-ten.md](../03-architecture/quy-uoc-dat-ten.md) mục 5 cho chi
+[naming-conventions.md](../03-architecture/naming-conventions.md) mục 5 cho chi
 tiết; ở đây là phần đáng ghi vào backlog.
 
 **Phép rà lược đồ nói 000062 chưa xong: 28 tên.** PostgreSQL không đổi tên
@@ -8260,7 +8260,7 @@ Không một chữ nào về migration, vì lỗi handler im lặng (`drain()` g
 `event_outbox.last_error` rồi đi tiếp). Phải `git stash` chạy lại ở HEAD mới
 biết là do mình chứ không phải một bài test chập chờn.
 
-`internal/platform/testdb/khuon.go` đứng TRƯỚC phép sao khuôn và in đúng
+`internal/platform/testdb/template.go` đứng TRƯỚC phép sao khuôn và in đúng
 lệnh phải chạy. Đặt ở `testdb` chứ không ở `make check`, cùng lý do với hàng
 rào "không chạy test trên database máy chủ": quy ước trong Makefile chỉ bảo
 vệ người đi qua Makefile.
@@ -8446,14 +8446,14 @@ phá, mỗi phép đỏ đúng chỗ.
 
 ### P3-94 — ĐÃ LÀM 30/10/2026 — `cmd/vietident`: "XONG" thôi là lời nói
 
-Mục 6 của `quy-uoc-dat-ten.md` ghi ngày 28/10: *"bộ lọc tiếng Việt trả về
+Mục 6 của `naming-conventions.md` ghi ngày 28/10: *"bộ lọc tiếng Việt trả về
 RỖNG trên toàn repo, 7934 định danh"*. Đo lại ngày 30/10 bằng `go/ast`:
 **453 định danh còn âm tiết tiếng Việt trên 43.378** — gấp 5,5 lần số định
 danh mà lượt trước tưởng là đã đếm hết. Sáu tên là mã CHẠY THẬT, trong đó
 `PaymentMethod.HopLe`, `EmailToken.Dung` và `SourceFee.Phi` nằm ở tầng
 domain.
 
-Chi tiết hai điểm mù và bốn cái bẫy: `quy-uoc-dat-ten.md` mục 7. Phần
+Chi tiết hai điểm mù và bốn cái bẫy: `naming-conventions.md` mục 7. Phần
 thuộc backlog là **điều rút ra về hàng rào**, không phải về đổi tên:
 
 **Một phép đo không có hàng rào thì chỉ là một câu nói.** Bốn lượt đổi tên
@@ -8471,7 +8471,7 @@ tức là không gác gì nữa. Cùng điều này đúng cho hai ngưỡng c�
 **Ngưỡng 0 không phải "hết bài toán", và giới hạn phải ghi cạnh con số.**
 `allowed` chứa từ tiếng Anh trùng hình dạng âm tiết Việt. `ten` nằm trong
 đó vì `TestTenBuyersRacing…`, nên một `ten` tiếng Việt MỚI sẽ không bị bắt.
-Giới hạn ấy được ghi trong `so_gac.go` ngay cạnh `ratchet = 0`.
+Giới hạn ấy được ghi trong `allowlist.go` ngay cạnh `ratchet = 0`.
 
 **Kiểm chứng:** `make check` xanh · `go test -count=1 ./...` exit 0 trên 69
 gói · `archcheck`/`apicheck`/`eventcheck`/`deadcol` đều OK · `npm run

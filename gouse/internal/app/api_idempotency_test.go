@@ -98,7 +98,7 @@ var thanDo = map[string]map[string]any{}
 // Một thao tác chưa có route thì trả 404, và bài rà này sẽ kết luận "máy
 // chủ không bắt khóa" — một cảnh báo GIẢ. Cần biết thao tác nào chưa cài.
 //
-// Danh sách ấy đã tồn tại ở `cmd/apicheck/chua_cai.go`, nhưng nó nằm
+// Danh sách ấy đã tồn tại ở `cmd/apicheck/not_implemented.go`, nhưng nó nằm
 // trong `package main` nên không import được. Chép lại sẽ tạo nguồn sự
 // thật THỨ HAI, và hai danh sách cùng nội dung sớm muộn sẽ lệch — đúng
 // thứ dự án này gặp với `GRAY`/`GREY`.
@@ -108,7 +108,7 @@ var thanDo = map[string]map[string]any{}
 func readUnimplementedOps(t *testing.T) map[string]bool {
 	t.Helper()
 
-	route := filepath.Join("..", "..", "cmd", "apicheck", "chua_cai.go")
+	route := filepath.Join("..", "..", "cmd", "apicheck", "not_implemented.go")
 	content, err := os.ReadFile(route)
 	if err != nil {
 		t.Fatalf("đọc sổ `chuaCai` của apicheck (%s): %v\n"+
@@ -122,7 +122,7 @@ func readUnimplementedOps(t *testing.T) map[string]bool {
 		collected[m[1]] = true
 	}
 	if len(collected) == 0 {
-		t.Fatal("không đọc được thao tác nào từ `chua_cai.go` — đổi định " +
+		t.Fatal("không đọc được thao tác nào từ `not_implemented.go` — đổi định " +
 			"dạng sổ thì phải sửa cả bài test này")
 	}
 	return collected

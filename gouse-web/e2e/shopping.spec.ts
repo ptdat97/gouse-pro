@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { watchApi } from "./loi-mang";
+import { watchApi } from "./network-errors";
 
 /**
  * Đường mua hàng của khách VÃNG LAI — đường ra tiền.

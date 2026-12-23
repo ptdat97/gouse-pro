@@ -44,16 +44,16 @@ Deprecated — không còn áp dụng
 | [0011](0011-audit-log.md) | Audit log là năng lực platform | Accepted | Toàn hệ thống |
 | [0012](0012-inventory-ownership.md) | Chủ sở hữu tồn kho suy ra từ nhà bán | Accepted | Commerce, Marketplace, Inventory |
 | [0013](0013-write-transaction-boundary.md) | Ranh giới giao dịch bao trọn phép đọc-rồi-ghi | Accepted | Cart, Checkout, Order |
-| [0014](0014-ma-hoa-truong-nhay-cam.md) | Mã hóa trường nhạy cảm bằng AES-256-GCM | Accepted | Seller, Platform |
-| [0015](0015-cau-hinh-van-hanh.md) | Cấu hình vận hành sửa được lúc chạy — sổ đăng ký ĐÓNG | Accepted | Platform, Admin |
-| [0016](0016-phien-ban-event.md) | Bên nhận khai phiên bản hiểu được; event mới hơn bị HOÃN | Accepted | Platform, mọi bên nhận event |
+| [0014](0014-sensitive-field-encryption.md) | Mã hóa trường nhạy cảm bằng AES-256-GCM | Accepted | Seller, Platform |
+| [0015](0015-operational-configuration.md) | Cấu hình vận hành sửa được lúc chạy — sổ đăng ký ĐÓNG | Accepted | Platform, Admin |
+| [0016](0016-event-versioning.md) | Bên nhận khai phiên bản hiểu được; event mới hơn bị HOÃN | Accepted | Platform, mọi bên nhận event |
 | [0017](0017-payment-intent.md) | `payment_intent` — số tiền chờ thu, thứ webhook đối chiếu vào | Accepted | Payment, Checkout, Order |
-| [0018](0018-checkout-completed-khong-phai-da-tra-tien.md) | `checkout.completed` bị dùng như "đã trả tiền" — giao hàng và ghi sổ đều sớm | Accepted | Payment, Fulfillment, Order |
-| [0019](0019-goi-y-size-thuoc-ve-dau.md) | Gợi ý size cần dữ liệu của ba module và bên gọi là module thứ tư — đặt ở đâu để không tạo phụ thuộc vòng | Accepted | Recommendation, Product, Order, Returns |
-| [0020](0020-mot-phien-la-gi.md) | Một "phiên" là LƯỢT TRUY CẬP, không phải giỏ hàng hay phiên thanh toán — ba khái niệm trong một cột làm `conversion_rate` bằng 0 vĩnh viễn | Accepted | Analytics, Cart, Checkout, Storefront |
-| [0021](0021-ranh-gioi-commerce-kernel.md) | Ranh giới Commerce Kernel — `Offer` là primitive, marketplace KHÔNG phải extension | Accepted | Toàn hệ thống |
-| [0022](0022-microkernel-kernel-on-dinh.md) | Microkernel — kernel ỔN ĐỊNH, business là tính năng bổ sung. Module EXTENSION mới được phép; module KERNEL mới vẫn đóng băng | Accepted | Toàn hệ thống |
-| [0023](0023-khung-gia-cuong-che-luc-ghi.md) | `pricing` thuộc Kernel — khung giá cưỡng chế lúc GHI, không phát hiện sau | Accepted | Marketplace, Pricing |
+| [0018](0018-checkout-completed-is-not-paid.md) | `checkout.completed` bị dùng như "đã trả tiền" — giao hàng và ghi sổ đều sớm | Accepted | Payment, Fulfillment, Order |
+| [0019](0019-size-recommendation-ownership.md) | Gợi ý size cần dữ liệu của ba module và bên gọi là module thứ tư — đặt ở đâu để không tạo phụ thuộc vòng | Accepted | Recommendation, Product, Order, Returns |
+| [0020](0020-session-definition.md) | Một "phiên" là LƯỢT TRUY CẬP, không phải giỏ hàng hay phiên thanh toán — ba khái niệm trong một cột làm `conversion_rate` bằng 0 vĩnh viễn | Accepted | Analytics, Cart, Checkout, Storefront |
+| [0021](0021-commerce-kernel-boundary.md) | Ranh giới Commerce Kernel — `Offer` là primitive, marketplace KHÔNG phải extension | Accepted | Toàn hệ thống |
+| [0022](0022-microkernel-stable-kernel.md) | Microkernel — kernel ỔN ĐỊNH, business là tính năng bổ sung. Module EXTENSION mới được phép; module KERNEL mới vẫn đóng băng | Accepted | Toàn hệ thống |
+| [0023](0023-price-range-enforced-on-write.md) | `pricing` thuộc Kernel — khung giá cưỡng chế lúc GHI, không phát hiện sau | Accepted | Marketplace, Pricing |
 
 ## Quy trình thêm ADR mới
 
