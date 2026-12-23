@@ -4,7 +4,7 @@ Các bước đưa Gouse lên một máy chủ Linux, từ máy trống tới l�
 đơn. Nguyên tắc và lý do nằm ở [deployment.md](deployment.md); tài liệu này chỉ
 nói **làm gì, gõ lệnh nào, kiểm bằng cách nào**.
 
-Viết ngày 23/12/2026, database ở migration 73.
+Viết ngày 23/12/2026, database ở migration 73; cập nhật cho migration 74 (CORE-7) cùng ngày.
 
 ---
 
@@ -179,7 +179,7 @@ Không cần quyền superuser và không cần extension nào. Áp migration (c
 cd /opt/gouse/releases/<phiên bản>
 set -a; . /etc/gouse/gouse.env; set +a
 migrate -path migrations -database "$DATABASE_URL" up
-migrate -path migrations -database "$DATABASE_URL" version    # phải in 73, không có chữ dirty
+migrate -path migrations -database "$DATABASE_URL" version    # phải in 74, không có chữ dirty
 ```
 
 > Trên production, không bao giờ chạy `make migrate-reset` (xóa toàn bộ bảng),
@@ -405,6 +405,14 @@ curl -fsS https://api.example.vn/api/v1/sellers \
 
 Mỗi tài khoản chỉ làm chủ được một gian hàng. Hồ sơ nộp trước migration 73 không lưu
 người nộp nên không kích hoạt được; nhà bán phải nộp hồ sơ mới.
+
+### 6.5 Gỡ một sản phẩm vi phạm
+
+Trang admin, mục **Sản phẩm trên sàn**, vai trò `ADMIN` hoặc `OPS_MERCHANDISING`. Dán
+liên kết sản phẩm, bấm **Gỡ khỏi sàn**, ghi lý do. Khách không mua được nữa, kể cả khi
+món đã nằm trong giỏ. Đơn đã đặt vẫn giao; muốn dừng thì hủy từng đơn.
+
+Nhà bán chưa nhận được email, chỉ thấy lý do ở trung tâm người bán, nên hãy báo riêng.
 
 ---
 

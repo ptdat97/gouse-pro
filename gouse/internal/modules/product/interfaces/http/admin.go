@@ -10,6 +10,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/product/application"
 	"github.com/fashion-commerce/platform/internal/modules/product/domain"
 	"github.com/fashion-commerce/platform/internal/platform/apierror"
+	"github.com/fashion-commerce/platform/internal/platform/httpserver"
 	"github.com/fashion-commerce/platform/internal/platform/logger"
 )
 
@@ -33,6 +34,9 @@ func NewAdminHandler(svc *application.Service, log *slog.Logger) *AdminHandler {
 // Mux truyền vào PHẢI đã bọc Auth và RequireRole("ADMIN",
 // "OPS_MERCHANDISING") — duyệt hàng hóa là việc của bộ phận hàng hóa.
 func (h *AdminHandler) Register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/admin/products", http.HandlerFunc(h.list))
+	mux.Handle("POST /api/v1/admin/products/{product_id}/take-down", http.HandlerFunc(h.takeDown))
+	mux.Handle("POST /api/v1/admin/products/{product_id}/restore", http.HandlerFunc(h.restore))
 	mux.Handle("GET /api/v1/admin/products/pending",
 		http.HandlerFunc(h.approve))
 	mux.Handle("POST /api/v1/admin/products/{product_id}/approve",
@@ -67,7 +71,16 @@ func (h *AdminHandler) approvedAt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, err := h.svc.Approve(r.Context(), pid)
+	ac, ok := httpserver.AuthContextFrom(r.Context())
+	if !ok {
+		h.fail(w, r, apierror.ErrUnauthorized)
+		return
+	}
+	p, err := h.svc.ApproveByStaff(r.Context(), application.StaffAction{
+		ProductID: pid,
+		ActorID:   ac.UserID,
+		RequestID: logger.RequestIDFromContext(r.Context()),
+	})
 	if err != nil {
 		h.fail(w, r, translateWriteError(err))
 		return

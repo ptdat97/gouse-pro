@@ -56,6 +56,8 @@ type enumPair struct {
 var checkedEnumPairs = []enumPair{
 	{"components/schemas.yaml#/OrderStatus", "modules/order/domain", "Status",
 		false, "trạng thái đơn hàng"},
+	{"components/schemas.yaml#/ProductStatus", "modules/product/domain", "Status",
+		false, "trạng thái sản phẩm"},
 	{"components/schemas.yaml#/FulfillmentStatus", "modules/fulfillment/domain", "FOStatus",
 		false, "trạng thái đơn thực hiện"},
 	{"components/schemas.yaml#/Checkout/properties/status", "modules/checkout/domain", "Status",
@@ -134,4 +136,4 @@ var unpairedEnums = map[string]string{
 //
 // Nó KHÔNG phải lời hứa rằng phần còn lại đã được kiểm. Công cụ in ra con
 // số ấy ở chế độ `-v` để không ai nhầm.
-const ungatedEnums = 61
+const ungatedEnums = 60

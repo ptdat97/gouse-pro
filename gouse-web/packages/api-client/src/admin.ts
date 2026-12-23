@@ -290,6 +290,31 @@ export function rejectProduct(
   );
 }
 
+export type AllProducts = Ok<operations["listAllProducts"]>;
+export type StaffProduct = AllProducts["data"][number];
+export type AllProductsQuery = NonNullable<operations["listAllProducts"]["parameters"]["query"]>;
+
+/** Sản phẩm ở MỌI trạng thái của mọi gian hàng. `q` nhận cả liên kết sản phẩm. */
+export function listAllProducts(api: ApiClient, query: AllProductsQuery): Promise<AllProducts> {
+  return api.get<AllProducts>("/api/v1/admin/products", query);
+}
+
+/** Gỡ sản phẩm vi phạm. Nhà bán đọc được nguyên văn lý do. */
+export function takeDownProduct(api: ApiClient, id: string, reason: string): Promise<StaffProduct> {
+  return api.post<StaffProduct>(
+    `/api/v1/admin/products/${encodeURIComponent(id)}/take-down`,
+    { reason },
+  );
+}
+
+/** Gỡ lệnh gỡ: sản phẩm về trạng thái trước khi bị gỡ. */
+export function restoreProduct(api: ApiClient, id: string, reason: string): Promise<StaffProduct> {
+  return api.post<StaffProduct>(
+    `/api/v1/admin/products/${encodeURIComponent(id)}/restore`,
+    { reason },
+  );
+}
+
 // ------------------------------------------------- Đợt đối soát
 
 export type AdminSettlements = Ok<operations["listSettlements"]>;

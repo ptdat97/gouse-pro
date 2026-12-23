@@ -32,7 +32,8 @@ const productCols = `
 	id, brand_id, collection_id, category_id, size_chart_id,
 	name, slug, description, care_instructions, material_composition,
 	origin_country, product_type, gender_target, status, rejection_reason,
-	created_by_seller_id, images, published_at, created_at, updated_at`
+	created_by_seller_id, images, published_at, created_at, updated_at,
+	takedown_reason, taken_down_at, taken_down_from, version`
 
 // Save lưu sản phẩm CÙNG toàn bộ biến thể và SKU trong MỘT giao dịch.
 //
@@ -40,6 +41,22 @@ const productCols = `
 // thất bại sẽ để lại sản phẩm không bán được — và không ai biết cho tới khi
 // khách bấm mua.
 func (s *ProductStore) Save(ctx context.Context, p *domain.Product) error {
+	return s.SaveWithAudit(ctx, p, nil)
+}
+
+// txKey gắn giao dịch vào ngữ cảnh cho hàm ghi vết.
+type txKey struct{}
+
+// TxFrom lấy giao dịch mà SaveWithAudit đang mở.
+func TxFrom(ctx context.Context) (pgx.Tx, bool) {
+	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
+	return tx, ok
+}
+
+// SaveWithAudit lưu sản phẩm rồi chạy fn trong CÙNG giao dịch, commit cuối cùng.
+func (s *ProductStore) SaveWithAudit(
+	ctx context.Context, p *domain.Product, fn func(ctx context.Context) error,
+) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("product: mở giao dịch: %w", err)
@@ -51,8 +68,10 @@ func (s *ProductStore) Save(ctx context.Context, p *domain.Product) error {
 			id, brand_id, collection_id, category_id, size_chart_id,
 			name, slug, description, care_instructions, material_composition,
 			origin_country, product_type, gender_target, status, rejection_reason,
-			created_by_seller_id, images, published_at, created_at, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+			created_by_seller_id, images, published_at, created_at, updated_at,
+			takedown_reason, taken_down_at, taken_down_from, version
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+			$21,$22,$23,$24::int + 1)
 		ON CONFLICT (id) DO UPDATE SET
 			collection_id        = EXCLUDED.collection_id,
 			category_id          = EXCLUDED.category_id,
@@ -69,18 +88,34 @@ func (s *ProductStore) Save(ctx context.Context, p *domain.Product) error {
 			rejection_reason     = EXCLUDED.rejection_reason,
 			images               = EXCLUDED.images,
 			published_at         = EXCLUDED.published_at,
-			updated_at           = EXCLUDED.updated_at`
+			updated_at           = EXCLUDED.updated_at,
+			takedown_reason      = EXCLUDED.takedown_reason,
+			taken_down_at        = EXCLUDED.taken_down_at,
+			taken_down_from      = EXCLUDED.taken_down_from,
+			version              = EXCLUDED.version
+		WHERE product.version = $24::int`
 
-	_, err = tx.Exec(ctx, q,
+	var takedown domain.Takedown
+	if t := p.Takedown(); t != nil {
+		takedown = *t
+	}
+
+	tag, err := tx.Exec(ctx, q,
 		p.ID().String(), p.BrandID().String(), p.CollectionID().String(),
 		p.CategoryID().String(), p.SizeChartID().String(),
 		p.Name(), p.Slug(), p.Description(), p.CareInstructions(),
 		p.MaterialComposition(), p.OriginCountry(),
 		string(p.Type()), string(p.GenderTarget()), string(p.Status()),
 		p.RejectionReason(), p.CreatedBySellerID().String(),
-		nonNil(p.Images()), nullTime(p.PublishedAt()), p.CreatedAt(), p.UpdatedAt())
+		nonNil(p.Images()), nullTime(p.PublishedAt()), p.CreatedAt(), p.UpdatedAt(),
+		takedown.Reason, nullTime(takedown.At), string(takedown.From), p.Version())
 	if err != nil {
 		return translateSaveErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Có người vừa sửa cùng sản phẩm. Ghi tiếp là ghi đè lên thay đổi của họ,
+		// trong đó có thể là lệnh gỡ hàng.
+		return domain.ErrConcurrentUpdate
 	}
 
 	// Xóa hết biến thể rồi ghi lại. ON DELETE CASCADE dọn luôn SKU.
@@ -123,9 +158,16 @@ func (s *ProductStore) Save(ctx context.Context, p *domain.Product) error {
 		}
 	}
 
+	if fn != nil {
+		if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("product: xác nhận giao dịch: %w", err)
 	}
+	p.MarkSaved(p.Version() + 1)
 	return nil
 }
 
@@ -175,19 +217,24 @@ func translateSaveErr(err error) error {
 }
 
 // scanProduct dựng aggregate TỪ MỘT DÒNG, chưa có biến thể.
-func scanProduct(row pgx.Row) (*domain.Product, error) {
+//
+// `leading` nhận các cột đứng TRƯỚC productCols, để mọi truy vấn dùng chung một
+// chỗ đọc: chép danh sách cột ra chỗ thứ hai là quên cột mới ở đó.
+func scanProduct(row pgx.Row, leading ...any) (*domain.Product, error) {
 	var (
 		p                                domain.RestoreProductParams
 		id, brandID, collectionID, catID string
 		sizeChartID, sellerID            string
 		productType, gender, status      string
-		publishedAt                      *time.Time
+		publishedAt, takenDownAt         *time.Time
+		takedownReason, takenDownFrom    string
 	)
-	err := row.Scan(
+	err := row.Scan(append(leading,
 		&id, &brandID, &collectionID, &catID, &sizeChartID,
 		&p.Name, &p.Slug, &p.Description, &p.CareInstructions, &p.MaterialComposition,
 		&p.OriginCountry, &productType, &gender, &status, &p.RejectionReason,
-		&sellerID, &p.Images, &publishedAt, &p.CreatedAt, &p.UpdatedAt)
+		&sellerID, &p.Images, &publishedAt, &p.CreatedAt, &p.UpdatedAt,
+		&takedownReason, &takenDownAt, &takenDownFrom, &p.Version)...)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrNotFound
@@ -205,6 +252,11 @@ func scanProduct(row pgx.Row) (*domain.Product, error) {
 	p.GenderTarget = domain.GenderTarget(gender)
 	p.Status = domain.Status(status)
 	p.PublishedAt = timeOrZero(publishedAt)
+	if takenDownAt != nil {
+		p.Takedown = &domain.Takedown{
+			Reason: takedownReason, At: *takenDownAt, From: domain.Status(takenDownFrom),
+		}
+	}
 	return domain.RestoreProduct(p), nil
 }
 
@@ -326,6 +378,8 @@ func rebuildWithVariants(p *domain.Product, variants []*domain.Variant) *domain.
 		GenderTarget:        p.GenderTarget(),
 		Status:              p.Status(),
 		RejectionReason:     p.RejectionReason(),
+		Takedown:            p.Takedown(),
+		Version:             p.Version(),
 		CreatedBySellerID:   p.CreatedBySellerID(),
 		Images:              p.Images(),
 		Variants:            variants,
@@ -436,32 +490,10 @@ func (s *ProductStore) FindBySKUIDs(ctx context.Context, skuIDs []ids.ID) (map[i
 	skuToProduct := map[ids.ID]ids.ID{}
 	for rows.Next() {
 		var skuID string
-		var (
-			p                                domain.RestoreProductParams
-			id, brandID, collectionID, catID string
-			sizeChartID, sellerID            string
-			productType, gender, status      string
-			publishedAt                      *time.Time
-		)
-		if err := rows.Scan(&skuID,
-			&id, &brandID, &collectionID, &catID, &sizeChartID,
-			&p.Name, &p.Slug, &p.Description, &p.CareInstructions, &p.MaterialComposition,
-			&p.OriginCountry, &productType, &gender, &status, &p.RejectionReason,
-			&sellerID, &p.Images, &publishedAt, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		prod, err := scanProduct(rows, &skuID)
+		if err != nil {
 			return nil, fmt.Errorf("product: tra ngược từ SKU: %w", err)
 		}
-		p.ID = ids.ID(id)
-		p.BrandID = ids.ID(brandID)
-		p.CollectionID = ids.ID(collectionID)
-		p.CategoryID = ids.ID(catID)
-		p.SizeChartID = ids.ID(sizeChartID)
-		p.CreatedBySellerID = ids.ID(sellerID)
-		p.ProductType = domain.ProductType(productType)
-		p.GenderTarget = domain.GenderTarget(gender)
-		p.Status = domain.Status(status)
-		p.PublishedAt = timeOrZero(publishedAt)
-
-		prod := domain.RestoreProduct(p)
 		byProduct[prod.ID()] = prod
 		skuToProduct[ids.ID(skuID)] = prod.ID()
 	}
@@ -637,4 +669,21 @@ func timeOrZero(t *time.Time) time.Time {
 		return time.Time{}
 	}
 	return *t
+}
+
+// TakenSKUCodes hỏi MỘT lần cho cả tệp nhập.
+func (s *ProductStore) TakenSKUCodes(ctx context.Context, codes []string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `SELECT sku_code FROM sku WHERE sku_code = ANY($1)`, nonNil(codes))
+	if err != nil {
+		return nil, fmt.Errorf("product: tra mã SKU: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("product: tra mã SKU: %w", err)
+	}
+	out := make(map[string]bool, len(found))
+	for _, code := range found {
+		out[code] = true
+	}
+	return out, nil
 }

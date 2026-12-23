@@ -180,6 +180,18 @@ paths:
     $ref: './paths/seller.yaml#/seller_product_variants'
   /api/v1/seller/products/{product_id}/submit:
     $ref: './paths/seller.yaml#/seller_product_submit'
+  /api/v1/seller/products/{product_id}/variants/import:
+    $ref: './paths/seller.yaml#/seller_product_variant_import'
+  /api/v1/seller/products/{product_id}/pause:
+    $ref: './paths/seller.yaml#/seller_product_pause'
+  /api/v1/seller/products/{product_id}/resume:
+    $ref: './paths/seller.yaml#/seller_product_resume'
+  /api/v1/admin/products:
+    $ref: './paths/admin.yaml#/admin_products'
+  /api/v1/admin/products/{product_id}/take-down:
+    $ref: './paths/admin.yaml#/admin_product_take_down'
+  /api/v1/admin/products/{product_id}/restore:
+    $ref: './paths/admin.yaml#/admin_product_restore'
   /api/v1/admin/products/pending:
     $ref: './paths/admin.yaml#/admin_products_pending'
   /api/v1/admin/products/{product_id}/approve:

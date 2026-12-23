@@ -103,6 +103,7 @@ type SizeChartEntryInfo struct {
 type Service struct {
 	products      domain.ProductRepository
 	searchSignals SearchSignalPublisher
+	audit         AuditRecorder
 	catalog       CatalogPort
 	clock         Clock
 }
@@ -138,6 +139,10 @@ type Deps struct {
 	// hiệu. Không chặn tìm kiếm vì mất một tín hiệu nhẹ hơn nhiều so với
 	// mất khả năng tìm sản phẩm.
 	SearchSignals SearchSignalPublisher
+
+	// Audit ghi vết lệnh gỡ và khôi phục. Thiếu nó thì các thao tác ấy bị TỪ
+	// CHỐI, không phải chạy mà không để lại vết.
+	Audit AuditRecorder
 }
 
 func NewService(d Deps) *Service {
@@ -149,6 +154,7 @@ func NewService(d Deps) *Service {
 		products:      d.Products,
 		catalog:       d.Catalog,
 		searchSignals: d.SearchSignals,
+		audit:         d.Audit,
 		clock:         clock,
 	}
 }
@@ -331,7 +337,14 @@ func (s *Service) AddVariant(ctx context.Context, in AddVariantInput) (*domain.P
 		}
 	}
 
-	if err := p.AddVariant(v, now); err != nil {
+	// Nhà bán thêm biến thể vào hàng đã duyệt thì phải duyệt lại; nền tảng tự
+	// sửa danh mục chuẩn thì không.
+	if in.SellerID.IsZero() {
+		err = p.AddVariant(v, now)
+	} else {
+		err = p.AddVariantsFromSeller([]*domain.Variant{v}, now)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := s.products.Save(ctx, p); err != nil {
@@ -443,28 +456,51 @@ func (s *Service) SubmitForReview(ctx context.Context, id ids.ID) (*domain.Produ
 // thu hồi. Không kiểm tra lại nghĩa là hàng không còn được phép bán vẫn
 // lên sàn.
 func (s *Service) Approve(ctx context.Context, id ids.ID) (*domain.Product, error) {
-	p, err := s.products.FindByID(ctx, id)
+	return s.ApproveByStaff(ctx, StaffAction{ProductID: id})
+}
+
+// ApproveByStaff duyệt và ghi vết khi việc duyệt GỠ một lệnh gỡ hàng.
+//
+// Hàng từng bị gỡ, nhà bán sửa rồi gửi lại: duyệt nó là cho lên kệ lại thứ nền
+// tảng đã lấy xuống, nên phải biết ai làm — như khi khôi phục trực tiếp.
+func (s *Service) ApproveByStaff(ctx context.Context, in StaffAction) (*domain.Product, error) {
+	p, err := s.products.FindByID(ctx, in.ProductID)
 	if err != nil {
 		return nil, err
 	}
-
-	if sellerID := p.CreatedBySellerID(); !sellerID.IsZero() {
-		allowed, reason, err := s.catalog.CanSellerSellBrand(ctx, p.BrandID(), sellerID)
-		if err != nil {
-			return nil, fmt.Errorf("kiểm tra quyền bán: %w", err)
-		}
-		if !allowed {
-			return nil, &NotAuthorizedError{BrandID: p.BrandID(), SellerID: sellerID, Reason: reason}
-		}
+	if err := s.checkBrandPermission(ctx, p); err != nil {
+		return nil, err
 	}
 
+	takedown := p.Takedown()
 	if err := p.Approve(s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if err := s.products.Save(ctx, p); err != nil {
-		return nil, err
+	if takedown == nil {
+		if err := s.products.Save(ctx, p); err != nil {
+			return nil, err
+		}
+		return p, nil
 	}
-	return p, nil
+
+	in.Reason = "Duyệt lại sau khi nhà bán sửa. Lý do gỡ trước đó: " + takedown.Reason
+	return s.saveWithAudit(ctx, p, ActionRestore, in, nil)
+}
+
+// checkBrandPermission hỏi lại hàng rào chống hàng giả trước khi cho lên kệ.
+func (s *Service) checkBrandPermission(ctx context.Context, p *domain.Product) error {
+	sellerID := p.CreatedBySellerID()
+	if sellerID.IsZero() {
+		return nil
+	}
+	allowed, reason, err := s.catalog.CanSellerSellBrand(ctx, p.BrandID(), sellerID)
+	if err != nil {
+		return fmt.Errorf("kiểm tra quyền bán: %w", err)
+	}
+	if !allowed {
+		return &NotAuthorizedError{BrandID: p.BrandID(), SellerID: sellerID, Reason: reason}
+	}
+	return nil
 }
 
 // Reject từ chối sản phẩm kèm lý do.

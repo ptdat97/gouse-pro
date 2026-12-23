@@ -220,6 +220,7 @@ Gọi đồng bộ:   marketplace (thông tin offer, giá)
 | 5 | Một khách chỉ có một giỏ ACTIVE |
 | 6 | Không tự động xóa món không hợp lệ, chỉ đánh dấu |
 | 7 | Ghi nhận nguồn giới thiệu khi thêm món |
+| 8 | Sản phẩm hoặc offer ngừng bán thì món thành `UNAVAILABLE`, khác với hết hàng |
 
 ---
 

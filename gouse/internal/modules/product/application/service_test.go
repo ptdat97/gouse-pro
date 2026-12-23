@@ -758,3 +758,65 @@ func TestNarrowedSearchIsNotADemandSignal(t *testing.T) {
 		t.Errorf("tìm kèm bộ lọc vẫn ghi tín hiệu: %v %v", sig.queries, sig.withResults)
 	}
 }
+
+// Giấy ủy quyền có thể bị thu hồi trong lúc hàng tạm ngừng: bật lại phải hỏi lại.
+func TestResumeRechecksSellPermission(t *testing.T) {
+	ctx := context.Background()
+	cat := newCatalogOK()
+	svc := newService(t, cat)
+	in := baseInput()
+	in.SellerID = ids.MustNew(ids.PrefixSeller)
+	p := publishForTest(t, svc, in)
+
+	if _, err := svc.PauseForSeller(ctx, in.SellerID, p.ID()); err != nil {
+		t.Fatal(err)
+	}
+	cat.allowSell = false
+	if _, err := svc.ResumeForSeller(ctx, in.SellerID, p.ID()); !errors.Is(err, application.ErrNotAuthorized) {
+		t.Fatalf("bật lại khi đã mất quyền bán: %v", err)
+	}
+	cat.allowSell = true
+	if _, err := svc.ResumeForSeller(ctx, in.SellerID, p.ID()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Kho bộ nhớ không nối nhật ký: gỡ hàng mà không ghi vết được thì phải từ chối.
+func TestTakeDownIsRefusedWithoutAnAuditLog(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t, newCatalogOK())
+	in := baseInput()
+	in.SellerID = ids.MustNew(ids.PrefixSeller)
+	p := publishForTest(t, svc, in)
+	if _, err := svc.TakeDown(ctx, application.StaffAction{ProductID: p.ID(), Reason: "Nghi hàng giả"}); err == nil {
+		t.Fatal("gỡ được hàng mà không để lại vết")
+	}
+	got, err := svc.GetProduct(ctx, p.ID())
+	if err != nil || got.IsTakenDown() {
+		t.Fatalf("sản phẩm đã đổi dù bị từ chối: %v", err)
+	}
+}
+
+func publishForTest(
+	t *testing.T, svc *application.Service, in application.CreateProductInput,
+) *domain.Product {
+	t.Helper()
+	ctx := context.Background()
+	p, err := svc.CreateProduct(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.ImportVariants(ctx, in.SellerID, p.ID(), []application.ImportRow{
+		{Color: "Đen", Size: "M", SKU: application.NewSKUInput{Code: "PUB-" + p.ID().String()}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SubmitForReview(ctx, p.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = svc.Approve(ctx, p.ID()); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}

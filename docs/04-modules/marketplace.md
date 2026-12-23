@@ -269,7 +269,7 @@ Nghe event:    inventory, seller, product
 | 3 | Thương hiệu được bảo vệ cần ủy quyền còn hiệu lực |
 | 4 | Seller bị đình chỉ → mọi offer ẩn |
 | 5 | Lưu lịch sử mọi lần đổi giá |
-| 6 | Buy box chỉ chọn offer còn hàng, seller active |
+| 6 | Buy box chỉ chọn offer còn hàng, seller active, sản phẩm đang bán |
 | 7 | Offer không lưu số lượng tồn kho |
 | 8 | `GetCommissionRate` chỉ trả tỷ lệ, không tính tiền |
 

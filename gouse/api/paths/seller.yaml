@@ -1335,6 +1335,126 @@ seller_product_submit:
       '409':
         description: Sản phẩm không ở trạng thái cho phép gửi duyệt
 
+seller_product_variant_import:
+  post:
+    tags: [Seller]
+    summary: Nhập nhiều biến thể và SKU một lượt
+    description: |
+      Mỗi dòng là một tổ hợp màu + size kèm đúng một SKU.
+
+      **Tất cả hoặc không gì.** Có lỗi thì KHÔNG dòng nào được nhập, và
+      `field_errors` liệt kê MỌI lỗi của tệp dưới dạng `rows[i].cột` (đếm từ 0).
+
+      Nhập vào hàng đang bán hoặc bị gỡ đưa sản phẩm về hàng chờ duyệt.
+    operationId: importMyProductVariants
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - $ref: '../components/common.yaml#/parameters/ProductId'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [rows]
+            properties:
+              rows:
+                type: array
+                minItems: 1
+                maxItems: 200
+                items:
+                  type: object
+                  required: [sku_code]
+                  description: Cần ít nhất một trong `color` và `size`.
+                  properties:
+                    color:
+                      type: string
+                    size:
+                      type: string
+                    color_hex:
+                      type: string
+                      examples: ['#1B2A49']
+                    sku_code:
+                      type: string
+                    barcode:
+                      type: string
+                    weight_gram:
+                      type: integer
+                    length_mm:
+                      type: integer
+                    width_mm:
+                      type: integer
+                    height_mm:
+                      type: integer
+    responses:
+      '200':
+        description: Đã nhập mọi dòng
+        content:
+          application/json:
+            schema:
+              $ref: '#/SellerProduct'
+      '400':
+        description: Tệp có lỗi — xem `field_errors`
+        content:
+          application/json:
+            schema:
+              $ref: '../components/common.yaml#/schemas/Error'
+      '404':
+        description: Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác
+      '409':
+        description: Sản phẩm đang chờ duyệt, tạm ngừng hoặc đã lưu trữ
+
+seller_product_pause:
+  post:
+    tags: [Seller]
+    summary: Ngừng bán sản phẩm của mình
+    description: |
+      `ACTIVE` → `INACTIVE`. Hàng trong giỏ của khách không mua được nữa; phiên thanh
+      toán đã mở thì vẫn hoàn tất được.
+    operationId: pauseMyProduct
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - $ref: '../components/common.yaml#/parameters/ProductId'
+    responses:
+      '200':
+        description: Sản phẩm sau thao tác
+        content:
+          application/json:
+            schema:
+              $ref: '#/SellerProduct'
+      '404':
+        description: Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác
+      '409':
+        description: Sản phẩm không đang bán
+
+seller_product_resume:
+  post:
+    tags: [Seller]
+    summary: Bán lại sản phẩm đã ngừng
+    description: |
+      `INACTIVE` → `ACTIVE`, không cần duyệt lại vì nội dung không đổi.
+    operationId: resumeMyProduct
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - $ref: '../components/common.yaml#/parameters/ProductId'
+    responses:
+      '200':
+        description: Sản phẩm sau thao tác
+        content:
+          application/json:
+            schema:
+              $ref: '#/SellerProduct'
+      '404':
+        description: Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác
+      '409':
+        description: Sản phẩm không ở trạng thái tạm ngừng, hoặc đã bị nền tảng gỡ
+
 SellerProduct:
   type: object
   description: |
@@ -1351,11 +1471,22 @@ SellerProduct:
     slug:
       type: string
     status:
-      type: string
-      enum: [DRAFT, PENDING_REVIEW, ACTIVE, INACTIVE, ARCHIVED]
+      $ref: '../components/schemas.yaml#/ProductStatus'
     rejection_reason:
       type: string
       description: Vì sao bị từ chối. Rỗng khi chưa từng bị từ chối.
+    takedown:
+      type: object
+      description: |
+        Có mặt khi NỀN TẢNG đã gỡ sản phẩm. Khi đó `INACTIVE` không phải nhà bán tự
+        tạm ngừng, và `resumeMyProduct` bị từ chối.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
     brand_id:
       $ref: '../components/common.yaml#/schemas/Id'
     product_type:

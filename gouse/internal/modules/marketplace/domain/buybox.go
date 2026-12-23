@@ -64,6 +64,9 @@ type BuyBoxCandidate struct {
 	// ba nơi cùng một quy tắc thì không có gì để lệch.
 	InStock bool
 
+	// ProductSellable: sản phẩm đang bán và SKU còn kinh doanh.
+	ProductSellable bool
+
 	// PerformanceScore trong khoảng [0, 100]. Chưa có module chấm điểm
 	// hiệu suất (Phase 2) thì dùng giá trị mặc định.
 	PerformanceScore int
@@ -93,6 +96,7 @@ type BuyBoxResult struct {
 //   - Offer không ở trạng thái bán được
 //   - Seller không hoạt động
 //   - SKU hết hàng
+//   - Sản phẩm không còn được bán
 //
 // Trả về nil nếu không ứng viên nào hợp lệ.
 //
@@ -101,7 +105,7 @@ type BuyBoxResult struct {
 func SelectBuyBox(candidates []BuyBoxCandidate, w BuyBoxWeights) BuyBoxResult {
 	eligible := make([]BuyBoxCandidate, 0, len(candidates))
 	for _, c := range candidates {
-		if !CanCustomerBuy(c.Offer, c.InStock, c.SellerActive) {
+		if !CanCustomerBuy(c.Offer, c.ProductSellable, c.InStock, c.SellerActive) {
 			continue
 		}
 		eligible = append(eligible, c)

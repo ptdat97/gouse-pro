@@ -801,6 +801,13 @@ Shipment:
       items:
         $ref: '#/OrderLineSummary'
 
+ProductStatus:
+  type: string
+  description: |
+    Vòng đời sản phẩm. Hàng bị nền tảng GỠ là `INACTIVE` kèm `takedown`, không phải
+    một trạng thái riêng.
+  enum: [DRAFT, PENDING_REVIEW, ACTIVE, INACTIVE, ARCHIVED]
+
 FulfillmentStatus:
   type: string
   description: |

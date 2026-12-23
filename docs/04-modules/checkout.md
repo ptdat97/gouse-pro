@@ -359,6 +359,7 @@ Checkout là module **điều phối** — gọi nhiều module nhất. Đây l�
 | 5 | Hoàn tất phải idempotent |
 | 6 | Khách vãng lai được checkout |
 | 7 | Hiển thị thời gian giao riêng theo từng nguồn hàng |
+| 8 | Sản phẩm bị nền tảng gỡ thì phiên đang mở không đặt được; mở phiên mới với các món còn lại |
 
 ---
 

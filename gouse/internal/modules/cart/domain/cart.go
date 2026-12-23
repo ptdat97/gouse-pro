@@ -84,7 +84,8 @@ const (
 	// tín hiệu nhu cầu, và xóa đi thì mất luôn tín hiệu.
 	AvailabilityOutOfStock ItemAvailability = "OUT_OF_STOCK"
 
-	// AvailabilityUnavailable: offer bị gỡ, hoặc seller bị đình chỉ.
+	// AvailabilityUnavailable: offer ngừng bán, sản phẩm bị gỡ, hoặc seller bị
+	// đình chỉ.
 	AvailabilityUnavailable ItemAvailability = "UNAVAILABLE"
 
 	// AvailabilityQuantityReduced: tồn kho ít hơn số lượng trong giỏ.

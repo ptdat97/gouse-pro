@@ -24,6 +24,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/product/application"
 	"github.com/fashion-commerce/platform/internal/modules/product/domain"
 	"github.com/fashion-commerce/platform/internal/platform/apierror"
+	"github.com/fashion-commerce/platform/internal/platform/audit"
 	"github.com/fashion-commerce/platform/internal/platform/httpserver"
 	"github.com/fashion-commerce/platform/internal/platform/logger"
 )
@@ -48,6 +49,10 @@ func NewSellerHandler(svc *application.Service, log *slog.Logger) *SellerHandler
 // Mux truyền vào PHẢI đã bọc Auth và RequireRole("SELLER_OWNER",
 // "SELLER_STAFF") — cùng ràng buộc với đơn thực hiện phía nhà bán.
 func (h *SellerHandler) Register(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/seller/products/{product_id}/variants/import",
+		http.HandlerFunc(h.importVariants))
+	mux.Handle("POST /api/v1/seller/products/{product_id}/pause", http.HandlerFunc(h.pause))
+	mux.Handle("POST /api/v1/seller/products/{product_id}/resume", http.HandlerFunc(h.resume))
 	mux.Handle("GET /api/v1/seller/products", http.HandlerFunc(h.listOwn))
 	mux.Handle("POST /api/v1/seller/products", http.HandlerFunc(h.create))
 	mux.Handle("POST /api/v1/seller/products/{product_id}/variants",
@@ -387,6 +392,10 @@ type sellerProduct struct {
 	// RejectionReason: vì sao bị từ chối. Rỗng khi chưa từng bị từ chối.
 	RejectionReason string `json:"rejection_reason,omitempty"`
 
+	// Takedown có mặt khi NỀN TẢNG đã gỡ sản phẩm. Khi đó `INACTIVE` không phải
+	// nhà bán tự tạm ngừng, và nhà bán không tự bật lại được.
+	Takedown *takedownJSON `json:"takedown,omitempty"`
+
 	BrandID     string `json:"brand_id,omitempty"`
 	ProductType string `json:"product_type,omitempty"`
 
@@ -473,6 +482,7 @@ func toSellerProduct(p *domain.Product) sellerProduct {
 		Slug:              p.Slug(),
 		Status:            string(p.Status()),
 		RejectionReason:   p.RejectionReason(),
+		Takedown:          toTakedownJSON(p.Takedown()),
 		BrandID:           p.BrandID().String(),
 		ProductType:       string(p.Type()),
 		CreatedAt:         p.CreatedAt().UTC().Format(time.RFC3339),
@@ -567,7 +577,36 @@ func limitFrom(q string, fallback, ceiling int) int {
 // lệ" là bắt nhà bán đoán xem thiếu gì, và đoán sai vài lần thì họ bỏ dở
 // việc đăng bán — chú thích của chính hàm đó đã nói ra điều này.
 func translateWriteError(err error) error {
+	if e, ok := asImportError(err); ok {
+		return translateImportError(e)
+	}
 	switch {
+	case errors.Is(err, audit.ErrReasonRequired):
+		return apierror.New(apierror.CodeValidationFailed,
+			"Lý do phải có nội dung thật, tối thiểu 20 ký tự — nhà bán đọc được nguyên văn")
+	case errors.Is(err, domain.ErrEmptyTakedownReason):
+		return apierror.New(apierror.CodeValidationFailed, "Phải nêu lý do gỡ sản phẩm")
+	case errors.Is(err, domain.ErrTakenDown):
+		return apierror.New(apierror.CodeConflict,
+			"Sản phẩm đã bị nền tảng gỡ — sửa theo lý do gỡ, sản phẩm sẽ được duyệt lại")
+	case errors.Is(err, domain.ErrNotTakenDown):
+		return apierror.New(apierror.CodeConflict, "Sản phẩm này không bị gỡ")
+	case errors.Is(err, domain.ErrConcurrentUpdate):
+		return apierror.New(apierror.CodeConflict,
+			"Sản phẩm vừa được người khác thay đổi — tải lại trang rồi thử lại")
+
+	case errors.Is(err, application.ErrImportEmpty):
+		return apierror.New(apierror.CodeValidationFailed, "Tệp không có dòng nào để nhập")
+	case errors.Is(err, application.ErrImportTooBig):
+		return apierror.Newf(apierror.CodeValidationFailed,
+			"Mỗi lần nhập tối đa %d dòng", application.MaxImportRows)
+	case errors.Is(err, application.ErrImportNoAttributes):
+		return apierror.New(apierror.CodeValidationFailed, "Cần ít nhất màu hoặc size")
+	case errors.Is(err, application.ErrImportRepeatedVariant):
+		return apierror.New(apierror.CodeConflict, "Tổ hợp màu và size này đã có ở dòng trên")
+	case errors.Is(err, application.ErrImportRepeatedCode):
+		return apierror.New(apierror.CodeConflict, "Mã SKU này đã có ở dòng trên")
+
 	case errors.Is(err, domain.ErrNotFound):
 		// Sản phẩm không tồn tại HOẶC của gian hàng khác — cùng một mã.
 		// Phân biệt hai trường hợp cho phép dò mã sản phẩm chưa phát hành
@@ -650,7 +689,7 @@ func translateWriteError(err error) error {
 			"Slug này đã có sản phẩm khác dùng — chọn slug khác")
 	case errors.Is(err, domain.ErrSKUCodeTaken):
 		return apierror.New(apierror.CodeConflict,
-			"Mã SKU này đã thuộc về một sản phẩm khác")
+			"Mã SKU này đã có trên hệ thống")
 	case errors.Is(err, domain.ErrEmptyName):
 		return apierror.New(apierror.CodeValidationFailed, "Tên sản phẩm không được rỗng")
 	case errors.Is(err, domain.ErrEmptySlug):

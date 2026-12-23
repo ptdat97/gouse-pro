@@ -36,7 +36,8 @@ func newOffer(t *testing.T, price int64, handling int) *domain.Offer {
 // Bài thử riêng điều kiện tồn kho tự dựng lấy.
 func candidate(o *domain.Offer, active bool, perf int) domain.BuyBoxCandidate {
 	return domain.BuyBoxCandidate{
-		Offer: o, SellerActive: active, InStock: true, PerformanceScore: perf,
+		Offer: o, SellerActive: active, InStock: true, ProductSellable: true,
+		PerformanceScore: perf,
 	}
 }
 
@@ -56,6 +57,18 @@ func TestInactiveSellerCannotWinBuyBox(t *testing.T) {
 	}
 	if got.Winner.ID() != pricier.ID() {
 		t.Error("offer của seller bị đình chỉ đã thắng buy box dù giá tốt hơn")
+	}
+}
+
+// Sản phẩm bị gỡ thì offer của nó không thắng, dù chính offer vẫn ACTIVE.
+func TestOfferOfAnUnsellableProductCannotWinBuyBox(t *testing.T) {
+	removed := candidate(newOffer(t, 100000, 24), true, 100)
+	removed.ProductSellable = false
+	available := candidate(newOffer(t, 300000, 24), true, 50)
+
+	got := domain.SelectBuyBox([]domain.BuyBoxCandidate{removed, available}, domain.DefaultWeights)
+	if got.Winner == nil || got.Winner.ID() != available.Offer.ID() {
+		t.Error("offer của sản phẩm bị gỡ đã thắng buy box")
 	}
 }
 
@@ -122,7 +135,7 @@ func TestNoEligibleCandidateReturnsNil(t *testing.T) {
 		case "toàn seller đình chỉ":
 			list = []domain.BuyBoxCandidate{candidate(suspendedOffer, false, 50)}
 		case "toàn nil":
-			list = []domain.BuyBoxCandidate{{Offer: nil, SellerActive: true, InStock: true}}
+			list = []domain.BuyBoxCandidate{{Offer: nil, SellerActive: true, InStock: true, ProductSellable: true}}
 		}
 		if got := domain.SelectBuyBox(list, domain.DefaultWeights); got.Winner != nil {
 			t.Errorf("%s: mong nil, nhận %v", name, got.Winner.ID())
@@ -246,8 +259,8 @@ func TestNobodyWinsBuyBoxWhenOutOfStock(t *testing.T) {
 	pricier := newOffer(t, 200000, 24)
 
 	depletedList := []domain.BuyBoxCandidate{
-		{Offer: cheapestOffer, SellerActive: true, InStock: false, PerformanceScore: 100},
-		{Offer: pricier, SellerActive: true, InStock: false, PerformanceScore: 100},
+		{Offer: cheapestOffer, SellerActive: true, InStock: false, ProductSellable: true, PerformanceScore: 100},
+		{Offer: pricier, SellerActive: true, InStock: false, ProductSellable: true, PerformanceScore: 100},
 	}
 	if got := domain.SelectBuyBox(depletedList, domain.DefaultWeights); got.Winner != nil {
 		t.Errorf("hết hàng mà vẫn có người thắng: %v", got.Winner.ID())

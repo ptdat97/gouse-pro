@@ -42,6 +42,7 @@ const NAV: NavItem[] = [
     roles: ["OPS_MERCHANDISING", "OPS_FINANCE"],
   },
   { href: "/products", label: "Duyệt sản phẩm", roles: ["OPS_MERCHANDISING"] },
+  { href: "/listings", label: "Sản phẩm trên sàn", roles: ["OPS_MERCHANDISING"] },
   { href: "/orders", label: "Đơn hàng", roles: ["OPS_SUPPORT"] },
 
   // Tài chính: CHỈ OPS_FINANCE (và ADMIN, luôn thấy tất cả).

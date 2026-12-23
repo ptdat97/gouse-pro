@@ -1716,6 +1716,134 @@ admin_products_pending:
       '403':
         $ref: '../components/common.yaml#/responses/Forbidden'
 
+admin_products:
+  get:
+    tags: [Admin]
+    summary: Tìm sản phẩm ở mọi trạng thái
+    description: |
+      Sản phẩm của MỌI gian hàng, để gỡ hoặc cho bán lại. Chờ duyệt có đường
+      riêng ở `listPendingProducts`.
+    operationId: listAllProducts
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: q
+        in: query
+        description: |
+          Liên kết sản phẩm, mã sản phẩm, slug, hoặc một phần tên. Khiếu nại
+          thường tới dưới dạng một liên kết.
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          $ref: '../components/schemas.yaml#/ProductStatus'
+      - name: seller_id
+        in: query
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - $ref: '../components/common.yaml#/parameters/Limit'
+      - $ref: '../components/common.yaml#/parameters/Cursor'
+    responses:
+      '200':
+        description: Một trang sản phẩm
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, pagination]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: './seller.yaml#/SellerProduct'
+                pagination:
+                  $ref: '../components/common.yaml#/schemas/CursorPagination'
+      '400':
+        description: Bộ lọc hoặc con trỏ trang không hợp lệ
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+
+admin_product_take_down:
+  post:
+    tags: [Admin]
+    summary: Gỡ sản phẩm vi phạm
+    description: |
+      Khách không mua được nữa: trang sản phẩm, giỏ hàng đang có món này, và phiên
+      thanh toán đã mở đều bị chặn. Đơn đã đặt KHÔNG bị ảnh hưởng, và các sản phẩm
+      khác của nhà bán vẫn bán.
+
+      Nhà bán đọc được nguyên văn lý do, không tự bật lại được, nhưng sửa rồi gửi
+      duyệt lại được. Có vết kiểm toán trong cùng giao dịch.
+    operationId: takeDownProduct
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - $ref: '../components/common.yaml#/parameters/ProductId'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason:
+                type: string
+                minLength: 20
+    responses:
+      '200':
+        description: Sản phẩm sau thao tác
+        content:
+          application/json:
+            schema:
+              $ref: './seller.yaml#/SellerProduct'
+      '400':
+        description: Lý do thiếu, quá ngắn, hoặc không có nội dung thật
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        description: Sản phẩm không đang bán hoặc đã bị gỡ
+
+admin_product_restore:
+  post:
+    tags: [Admin]
+    summary: Gỡ lệnh gỡ sản phẩm
+    description: |
+      Trả sản phẩm về trạng thái TRƯỚC khi bị gỡ: hàng nhà bán đang tự tạm ngừng thì
+      vẫn tạm ngừng. Có vết kiểm toán.
+    operationId: restoreProduct
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - $ref: '../components/common.yaml#/parameters/ProductId'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason:
+                type: string
+                minLength: 20
+    responses:
+      '200':
+        description: Sản phẩm sau thao tác
+        content:
+          application/json:
+            schema:
+              $ref: './seller.yaml#/SellerProduct'
+      '400':
+        description: Lý do thiếu, quá ngắn, hoặc không có nội dung thật
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        description: Sản phẩm không bị gỡ, hoặc nhà bán đã sửa và đang chờ duyệt
+
 admin_product_approve:
   post:
     tags: [Admin]

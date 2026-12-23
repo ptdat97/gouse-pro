@@ -92,6 +92,13 @@ type ProductView struct {
 	// hoạt động và còn hàng.
 	IsVisible bool
 
+	// IsTakenDown: NỀN TẢNG đã gỡ sản phẩm.
+	//
+	// Khác `!IsVisible`: hàng nhà bán tự tạm ngừng hoặc đang chờ duyệt lại cũng
+	// không hiển thị, nhưng phiên thanh toán đã mở thì vẫn được hoàn tất. Hàng bị
+	// gỡ thì không.
+	IsTakenDown bool
+
 	// SellerID rỗng nghĩa là danh mục chuẩn của nền tảng.
 	SellerID string
 

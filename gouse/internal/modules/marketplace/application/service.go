@@ -47,6 +47,10 @@ type ProductPort interface {
 	// IsSKUSellable cho biết mặt hàng còn được kinh doanh không.
 	IsSKUSellable(ctx context.Context, skuID ids.ID) (bool, error)
 
+	// SellableSKUs trả lời câu trên cho NHIỀU SKU. SKU vắng mặt trong kết quả
+	// là KHÔNG bán được.
+	SellableSKUs(ctx context.Context, skuIDs []ids.ID) (map[ids.ID]bool, error)
+
 	// SKUsOfProduct trả mọi SKU của một sản phẩm.
 	//
 	// Cần cho trang sản phẩm: khách xem một PRODUCT, nhưng offer gắn với
@@ -558,6 +562,11 @@ func (s *Service) buyBoxes(
 		return nil, err
 	}
 
+	sellable, err := s.product.SellableSKUs(ctx, skuIDs)
+	if err != nil {
+		return nil, fmt.Errorf("tra trạng thái sản phẩm: %w", err)
+	}
+
 	// Tồn kho theo lô: offer KHÔNG lưu số lượng, nguồn sự thật là inventory.
 	available := map[ids.ID]int{}
 	if s.inventory != nil {
@@ -593,6 +602,8 @@ func (s *Service) buyBoxes(
 				Offer:        o,
 				SellerActive: active,
 				InStock:      inStock,
+
+				ProductSellable: sellable[skuID],
 				// Chưa có module chấm điểm hiệu suất (Phase 2).
 				PerformanceScore: s.defaultPerformanceScore(),
 			})
@@ -717,6 +728,11 @@ func (s *Service) ListProductOffers(
 		return nil, err
 	}
 
+	sellable, err := s.product.SellableSKUs(ctx, skuIDs)
+	if err != nil {
+		return nil, fmt.Errorf("tra trạng thái sản phẩm: %w", err)
+	}
+
 	// Tồn kho theo lô, cùng nguồn với buy box.
 	//
 	// Bắt buộc phải hỏi ở đây chứ không suy từ `boxes`: SKU hết hàng thì
@@ -758,7 +774,7 @@ func (s *Service) ListProductOffers(
 			out = append(out, ProductOffer{
 				Offer:      o,
 				IsBuyBox:   box.Winner != nil && box.Winner.ID() == o.ID(),
-				IsSellable: domain.CanCustomerBuy(o, inStock, active),
+				IsSellable: domain.CanCustomerBuy(o, sellable[sku], inStock, active),
 			})
 		}
 	}
@@ -792,6 +808,11 @@ func (s *Service) GetOffersBySeller(
 	return s.offers.FindBySeller(ctx, sellerID, limit, offset)
 }
 
+// SellableSKUs cho biết SKU nào thuộc sản phẩm còn được bán.
+func (s *Service) SellableSKUs(ctx context.Context, skuIDs []ids.ID) (map[ids.ID]bool, error) {
+	return s.product.SellableSKUs(ctx, skuIDs)
+}
+
 // SellerOffer là offer nhìn từ phía NHÀ BÁN, kèm câu trả lời mà bản thân
 // offer không tự trả lời được.
 type SellerOffer struct {
@@ -820,6 +841,11 @@ func (s *Service) SellableNow(ctx context.Context, o *domain.Offer) (bool, error
 		return false, nil
 	}
 
+	sellable, err := s.product.SellableSKUs(ctx, []ids.ID{o.SKUID()})
+	if err != nil {
+		return false, fmt.Errorf("tra trạng thái sản phẩm: %w", err)
+	}
+
 	inStock := true
 	if s.inventory != nil {
 		available, err := s.inventory.AvailableForSKUs(ctx, []ids.ID{o.SKUID()})
@@ -838,7 +864,7 @@ func (s *Service) SellableNow(ctx context.Context, o *domain.Offer) (bool, error
 		}
 	}
 
-	return domain.CanCustomerBuy(o, inStock, active), nil
+	return domain.CanCustomerBuy(o, sellable[o.SKUID()], inStock, active), nil
 }
 
 // ListSellerOffers trả offer của MỘT nhà bán kèm cờ bán được.
@@ -871,6 +897,11 @@ func (s *Service) ListSellerOffers(
 		}
 	}
 
+	sellable, err := s.product.SellableSKUs(ctx, skuIDs)
+	if err != nil {
+		return nil, fmt.Errorf("tra trạng thái sản phẩm: %w", err)
+	}
+
 	available := map[ids.ID]int{}
 	if s.inventory != nil {
 		available, err = s.inventory.AvailableForSKUs(ctx, skuIDs)
@@ -892,7 +923,7 @@ func (s *Service) ListSellerOffers(
 		inStock := s.inventory == nil || available[o.SKUID()] > 0
 		out = append(out, SellerOffer{
 			Offer:      o,
-			IsSellable: domain.CanCustomerBuy(o, inStock, active),
+			IsSellable: domain.CanCustomerBuy(o, sellable[o.SKUID()], inStock, active),
 		})
 	}
 	return out, nil

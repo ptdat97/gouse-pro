@@ -80,6 +80,7 @@ func TestPH32_TheCheckoutExpiresMidCompletion(t *testing.T) {
 		Storage:     "postgres",
 		DB:          a.db,
 		Cart:        a.mods.cart,
+		Product:     a.mods.product,
 		Inventory:   a.mods.inventory,
 		Marketplace: a.mods.marketplace,
 		Order:       a.mods.order,

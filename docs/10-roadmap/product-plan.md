@@ -21,7 +21,7 @@ làm.
    chấp nhận làm tay các bước ở mục 3.
 3. **Giữ thứ tự P0 → P1 → P2 đã đề xuất, với năm điều chỉnh** ở mục 4. Quan trọng
    nhất: kéo ô tìm kiếm, phân trang cửa hàng (đã xong, CORE-8) và gỡ sản phẩm vi phạm
-   lên P0.
+   (đã xong, CORE-7) lên P0.
 4. **Việc nên khởi động ngay là chọn cổng thanh toán**, vì phải chờ ký hợp đồng với
    bên ngoài. Bảy quyết định cần chủ dự án chốt nằm ở mục 8.
 
@@ -32,8 +32,8 @@ làm.
 | Số đo | Giá trị |
 |---|---|
 | Module | 20, trong đó 14 có đường HTTP |
-| Thao tác API trong đặc tả | 110: 95 đã chạy, 15 hoãn sang giai đoạn sau (sau CORE-8: 111 và 96) |
-| Migration | 73 |
+| Thao tác API trong đặc tả | 110: 95 đã chạy, 15 hoãn sang giai đoạn sau (sau CORE-8: 111 và 96; sau CORE-7: 117 và 102) |
+| Migration | 73 (sau CORE-7: 74) |
 | Hàm test Go | 1.304 |
 | Bài test trình duyệt | 23 |
 | Trang web | Cửa hàng 9 · Nhà bán 6 · Quản trị 8 |
@@ -63,7 +63,7 @@ Ký hiệu: ✅ dùng được · 🟡 có một phần · ❌ chưa có.
 | Hạng mục | | Đã có | Còn thiếu |
 |---|---|---|---|
 | Hoa hồng và đối soát | 🟡 | Hoa hồng theo nhà bán, đợt đối soát, trang tiền của nhà bán | Hoa hồng theo ngành hàng, giữ tiền bảo đảm, xuất bảng kê |
-| Kiểm duyệt sản phẩm | 🟡 | Duyệt và từ chối trước khi bán; sửa hàng đang bán phải duyệt lại | Gỡ hàng đang bán; hàng đợi giá bất thường (P3-88) |
+| Kiểm duyệt sản phẩm | 🟡 | Duyệt và từ chối trước khi bán; sửa hàng đang bán phải duyệt lại; gỡ và khôi phục hàng đang bán (CORE-7) | Hàng đợi giá bất thường (P3-88) |
 | Vi phạm nhà bán | 🟡 | Đình chỉ có lý do và nhật ký; chỉ số hiệu suất | Sổ vi phạm, cảnh cáo theo bậc, khiếu nại lại quyết định |
 | Tìm kiếm, lọc, sắp xếp | 🟡 | Ô tìm kiếm theo tên; lọc danh mục, size, màu; xem thêm tới hết (CORE-8) | Sắp xếp, lọc giá, lọc còn hàng, tìm không dấu |
 | Phân loại thời trang | 🟡 | Cây danh mục, nhóm màu, bảng size, chất liệu | Thuộc tính theo loại hàng: dáng, dịp mặc, phong cách, mùa |
@@ -95,7 +95,6 @@ Xếp theo mức thiệt hại nếu bỏ qua.
 | Một người ký được cả hai bước chi trả | Lựa chọn có chủ ý khi chưa có đội tài chính (P3-89); phải xét lại khi có từ hai người |
 | Hoàn tiền không ghi trả vào đâu, theo giao dịch nào | Không chứng minh được khi khách nói chưa nhận |
 | Giao thất bại không có bước tiếp theo | Đơn treo, hàng quay về không vào lại tồn kho |
-| Không gỡ được sản phẩm đang bán | Gặp hàng giả phải đình chỉ cả nhà bán |
 
 ---
 
@@ -126,7 +125,7 @@ nhận lại tiền, không ai phải chạy SQL.
 | CORE-4 | Quản trị thương hiệu, danh mục, bảng size, ủy quyền thương hiệu | Database trống đăng được sản phẩm đầu tiên chỉ bằng trang quản trị |
 | CORE-5 | Tải ảnh lên cho sản phẩm và ảnh hàng trả | Chặn sai loại và quá cỡ; ảnh hàng trả chỉ người liên quan xem được |
 | CORE-6 | Trang nộp hồ sơ nhà bán; từ chối hồ sơ; gỡ đình chỉ | Đi từ đăng ký tới mở bán chỉ bằng trang web |
-| CORE-7 | Gỡ và ngừng bán sản phẩm; nhập SKU hàng loạt | Gỡ xong khách không mua được, kể cả hàng đã nằm trong giỏ |
+| CORE-7 ✅ | Gỡ và ngừng bán sản phẩm; nhập SKU hàng loạt | Gỡ xong khách không mua được, kể cả hàng đã nằm trong giỏ |
 | CORE-8 ✅ | Cửa hàng: ô tìm kiếm, phân trang, lọc danh mục và size | Tới được mọi sản phẩm đang bán bằng thao tác trên trang |
 | CORE-9 | Chứng từ tiền ra: tài khoản nhận của khách, mã giao dịch, cho cả hoàn tiền và chi trả; tài chính xem được số tài khoản khi trả đợt | Mỗi khoản đã trả tra ngược được về một giao dịch ngân hàng |
 | CORE-10 | Giao thất bại: giao lại, hoặc hàng quay về rồi nhập kho và đóng đơn | Không gói nào treo; tồn kho và sổ cái đúng ở cả hai nhánh |

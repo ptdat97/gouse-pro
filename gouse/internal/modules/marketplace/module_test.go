@@ -51,6 +51,13 @@ func (f *fakeProduct) BrandOfSKU(context.Context, ids.ID) (ids.ID, bool, error) 
 func (f *fakeProduct) IsSKUSellable(context.Context, ids.ID) (bool, error) {
 	return f.sellable, nil
 }
+func (f *fakeProduct) SellableSKUs(_ context.Context, skuIDs []ids.ID) (map[ids.ID]bool, error) {
+	out := map[ids.ID]bool{}
+	for _, id := range skuIDs {
+		out[id] = f.sellable
+	}
+	return out, nil
+}
 func (f *fakeProduct) SKUsOfProduct(context.Context, ids.ID) ([]ids.ID, error) {
 	return f.skus, nil
 }

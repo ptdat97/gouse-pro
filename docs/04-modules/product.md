@@ -140,6 +140,27 @@ Xem [../02-domain/bounded-contexts.md](../02-domain/bounded-contexts.md) mục 5
 
 **Lưu ý:** sản phẩm `ACTIVE` chưa chắc bán được — còn cần có ít nhất một `Offer` active và còn hàng. Đây là hai khái niệm riêng.
 
+### Ngừng bán và gỡ khỏi sàn
+
+| | Nhà bán ngừng bán | Nền tảng gỡ |
+|---|---|---|
+| Ai làm | Nhà bán | `ADMIN`, `OPS_MERCHANDISING`, kèm lý do từ 20 ký tự |
+| Trạng thái | `INACTIVE` | `INACTIVE` cùng lệnh gỡ (lý do, thời điểm, trạng thái trước đó) |
+| Bán lại | Nhà bán tự bật | Nền tảng khôi phục, hoặc nhà bán sửa rồi được duyệt lại |
+| Phiên thanh toán đang mở | Vẫn đặt được | Bị chặn với `OFFER_NOT_AVAILABLE` |
+| Vết kiểm toán | Không | `product.take_down`, `product.restore` |
+
+- Khôi phục trả sản phẩm về đúng trạng thái trước khi gỡ.
+- Lệnh gỡ còn hiện cho người duyệt trong lúc hàng chờ duyệt lại; duyệt xong mới xóa.
+- Hàng chưa lên sàn thì từ chối duyệt, không gỡ.
+- Cả hai cách đều chặn thêm vào giỏ, và món đã nằm trong giỏ chuyển thành không còn
+  bán. Đơn đã đặt không đổi.
+- Thêm phân loại vào hàng đang bán hoặc bị gỡ thì sản phẩm về chờ duyệt.
+- `version` là khóa lạc quan: lưu từ bản cũ bị từ chối, nên không ghi đè mất lệnh gỡ.
+
+Vì sao làm bằng trạng thái thay vì xóa:
+[../05-data/non-destructive.md](../05-data/non-destructive.md).
+
 ---
 
 ## 7. Chống trùng lặp sản phẩm
@@ -254,9 +275,11 @@ Nghe event:    supply-chain, inventory
 | 2 | Không trùng tổ hợp thuộc tính trong một Product |
 | 3 | Product ACTIVE phải có đủ ảnh và mô tả |
 | 4 | Sản phẩm thời trang phải có bảng size |
-| 5 | Không xóa product đã có đơn hàng |
+| 5 | Không xóa product đã có đơn hàng; dùng ngừng bán, gỡ hoặc lưu trữ |
 | 6 | Gộp sản phẩm phải giữ lịch sử |
 | 7 | ACL không để khái niệm sản xuất rò rỉ vào catalog |
+| 8 | Nhà bán không tự bật lại được sản phẩm nền tảng đã gỡ |
+| 9 | Nhập phân loại hàng loạt: tối đa 200 dòng, một dòng sai thì không nhập dòng nào |
 
 ---
 

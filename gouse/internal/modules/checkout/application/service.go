@@ -62,6 +62,9 @@ var (
 
 	// ErrEmptyCart khi giỏ không có món nào mua được.
 	ErrEmptyCart = errors.New("checkout: giỏ hàng không có món nào mua được")
+
+	// ErrProductTakenDown khi nền tảng gỡ một sản phẩm SAU lúc khách mở phiên.
+	ErrProductTakenDown = errors.New("checkout: sản phẩm đã bị gỡ khỏi cửa hàng")
 )
 
 // ---------------------------------------------------------------- Cổng ra
@@ -83,6 +86,16 @@ type CartPort interface {
 	// của ai do máy chủ quyết định từ danh tính người gọi. Cho client chỉ
 	// định nghĩa là ai cũng mở được phiên thanh toán trên giỏ người khác.
 	ActiveCartID(ctx context.Context, customerID, sessionID string) (ids.ID, error)
+}
+
+// ProductPort là những gì checkout cần từ module product.
+type ProductPort interface {
+	// TakenDownSKUs trả những SKU thuộc sản phẩm bị NỀN TẢNG gỡ.
+	//
+	// Hẹp hơn "không còn bán": nhà bán tạm ngừng hoặc sửa mô tả thì phiên đang mở
+	// vẫn hoàn tất được — giá đã chốt, hàng đã giữ cho khách. Hàng vi phạm thì
+	// không.
+	TakenDownSKUs(ctx context.Context, skuIDs []ids.ID) (map[ids.ID]bool, error)
 }
 
 // CartSnapshot là ảnh chụp giỏ tại thời điểm bắt đầu checkout.
@@ -593,6 +606,7 @@ type PlacedOrderLine struct {
 type Service struct {
 	checkouts   domain.Repository
 	carts       CartPort
+	products    ProductPort
 	inventory   InventoryPort
 	commissions CommissionPort
 	sellers     SellerPort
@@ -660,6 +674,7 @@ type PromoResult struct {
 type Deps struct {
 	Checkouts   domain.Repository
 	Carts       CartPort
+	Products    ProductPort
 	Inventory   InventoryPort
 	Commissions CommissionPort
 	Sellers     SellerPort
@@ -703,6 +718,7 @@ func NewService(d Deps) *Service {
 	return &Service{
 		checkouts:   d.Checkouts,
 		carts:       d.Carts,
+		products:    d.Products,
 		inventory:   d.Inventory,
 		commissions: d.Commissions,
 		sellers:     d.Sellers,
@@ -759,11 +775,22 @@ func (s *Service) StartCheckout(
 	// sẽ giữ hàng LẦN THỨ HAI cho cùng một giỏ, tức là khóa gấp đôi số
 	// hàng thật cần.
 	existing, err := s.checkouts.FindActiveByCart(ctx, in.CartID)
-	if err == nil && !existing.IsExpired(s.clock.Now()) {
-		return existing, nil
-	}
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return nil, err
+	}
+	if err == nil && !existing.IsExpired(s.clock.Now()) {
+		removed, err := s.firstTakenDownLine(ctx, existing)
+		if err != nil {
+			return nil, err
+		}
+		if removed == nil {
+			return existing, nil
+		}
+		// Phiên cũ không bao giờ hoàn tất được nữa. Hủy và mở phiên mới từ giỏ,
+		// nếu không khách mắc kẹt với nó tới khi hết hạn, mất luôn các món khác.
+		if err := s.Cancel(ctx, existing.ID()); err != nil {
+			return nil, err
+		}
 	}
 
 	snap, err := s.carts.LoadPurchasable(ctx, in.CartID)
@@ -1455,6 +1482,16 @@ func (s *Service) CompleteCheckout(
 		return nil, domain.ErrNoAddress
 	}
 
+	// Hàng bị nền tảng gỡ sau lúc mở phiên. Hỏi ở đây chứ không chỉ lúc mở: phiên
+	// sống nhiều phút, và đó là đủ để bán thêm hàng vừa bị gỡ vì hàng giả.
+	removed, err := s.firstTakenDownLine(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if removed != nil {
+		return nil, fmt.Errorf("%w: %s", ErrProductTakenDown, removed.ProductName())
+	}
+
 	// GIÀNH QUYỀN trước khi làm bất cứ việc gì không hoàn tác được.
 	//
 	// Mọi kiểm tra ở trên chạy trên bản phiên ĐÃ ĐỌC TRƯỚC ĐÓ. Job dọn hạn
@@ -1602,6 +1639,29 @@ func (s *Service) CompleteCheckout(
 		PaymentMethod: placed.PaymentMethod,
 		Replayed:      placed.Replayed,
 	}, nil
+}
+
+// firstTakenDownLine trả dòng đầu tiên thuộc sản phẩm bị gỡ, nil nếu không có.
+func (s *Service) firstTakenDownLine(
+	ctx context.Context, c *domain.Checkout,
+) (*domain.Line, error) {
+	if s.products == nil {
+		return nil, nil
+	}
+	skuIDs := make([]ids.ID, 0, len(c.Lines()))
+	for _, l := range c.Lines() {
+		skuIDs = append(skuIDs, l.SKUID())
+	}
+	takenDown, err := s.products.TakenDownSKUs(ctx, skuIDs)
+	if err != nil {
+		return nil, fmt.Errorf("tra sản phẩm bị gỡ: %w", err)
+	}
+	for _, l := range c.Lines() {
+		if takenDown[l.SKUID()] {
+			return l, nil
+		}
+	}
+	return nil, nil
 }
 
 // allocateDiscount chia số tiền giảm của phiên xuống từng dòng hàng.

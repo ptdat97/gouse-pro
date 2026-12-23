@@ -212,12 +212,21 @@ var (
 	// ErrOutOfStock khi không giữ đủ hàng.
 	ErrOutOfStock = errOutOfStock{}
 
+	// ErrProductTakenDown khi một món đã bị nền tảng gỡ sau lúc mở phiên.
+	ErrProductTakenDown = errProductTakenDown{}
+
 	// ErrNoAddress khi thiếu địa chỉ giao hàng.
 	ErrNoAddress = errNoAddress{}
 
 	// ErrTooManyExtends khi đã hết số lần gia hạn.
 	ErrTooManyExtends = errTooManyExtends{}
 )
+
+type errProductTakenDown struct{}
+
+func (errProductTakenDown) Error() string {
+	return "checkout: sản phẩm đã bị gỡ khỏi cửa hàng"
+}
 
 type errNotFound struct{}
 

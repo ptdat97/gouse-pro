@@ -7,6 +7,8 @@ import {
   isApiError,
   listBrandsIMaySell,
   listMyProducts,
+  pauseMyProduct,
+  resumeMyProduct,
   submitMyProduct,
   updateMyProduct,
   type BrandsIMaySell,
@@ -17,6 +19,7 @@ import { Alert, Badge, Button, Field, Input, Select, Textarea } from "@fc/ui";
 import * as React from "react";
 
 import { Shell } from "@/components/shell";
+import { VariantImport } from "@/components/variant-import";
 import { dateTime } from "@/lib/format";
 import {
   GENDERS,
@@ -380,16 +383,19 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  async function submitForReview() {
+  const takenDown = Boolean(p.takedown);
+
+  async function run(action: typeof submitMyProduct, fallback: string) {
     setBusy(true);
     setError(null);
     try {
-      await submitMyProduct(api, p.id!);
+      await action(api, p.id!);
       onChange();
     } catch (e) {
       // Backend nói THIẾU GÌ ("Sản phẩm chưa có ảnh nào", "chưa có biến
       // thể nào"). Hiện nguyên văn: đó là danh sách việc cần làm.
-      setError(isApiError(e) ? e.message : "Không gửi duyệt được");
+      setError(isApiError(e) ? e.message : fallback);
+    } finally {
       setBusy(false);
     }
   }
@@ -398,8 +404,8 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
     <section className="panel">
       <p>
         <strong>{p.name}</strong>{" "}
-        <Badge tone={productTone(p.status, p.rejection_reason)}>
-          {productStatusLabel(p.status, p.rejection_reason)}
+        <Badge tone={productTone(p.status, p.rejection_reason, takenDown)}>
+          {productStatusLabel(p.status, p.rejection_reason, takenDown)}
         </Badge>{" "}
         <span className="muted">{p.slug}</span>
       </p>
@@ -415,9 +421,17 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
         </Alert>
       )}
 
+      {p.takedown && (
+        <Alert tone="danger" title="Nền tảng đã gỡ sản phẩm này">
+          {p.takedown.reason}
+          {p.status === "INACTIVE" &&
+            " — sửa thông tin theo lý do này, sản phẩm sẽ được gửi duyệt lại."}
+        </Alert>
+      )}
+
       {error && <Alert tone="danger">{error}</Alert>}
 
-      {(p.status === "DRAFT" || p.status === "ACTIVE") && (
+      {isEditable(p) && (
         <EditProduct p={p} onChange={onChange} />
       )}
 
@@ -425,7 +439,7 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
 
       {p.status === "DRAFT" && (
         <p>
-          <Button disabled={busy} onClick={() => void submitForReview()}>
+          <Button disabled={busy} onClick={() => void run(submitMyProduct, "Không gửi duyệt được")}>
             Gửi duyệt
           </Button>
           <span className="muted">
@@ -434,7 +448,37 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
           </span>
         </p>
       )}
+
+      {p.status === "ACTIVE" && (
+        <p>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void run(pauseMyProduct, "Không ngừng bán được")}
+          >
+            Ngừng bán
+          </Button>
+          <span className="muted"> Khách không mua được nữa; bán lại lúc nào cũng được.</span>
+        </p>
+      )}
+
+      {p.status === "INACTIVE" && !takenDown && (
+        <p>
+          <Button disabled={busy} onClick={() => void run(resumeMyProduct, "Không bán lại được")}>
+            Bán lại
+          </Button>
+        </p>
+      )}
     </section>
+  );
+}
+
+/** Khớp `Product.IsEditable` ở máy chủ. */
+function isEditable(p: Product): boolean {
+  return (
+    p.status === "DRAFT" ||
+    p.status === "ACTIVE" ||
+    (p.status === "INACTIVE" && Boolean(p.takedown))
   );
 }
 
@@ -448,11 +492,10 @@ function ProductRow({ p, onChange }: { p: Product; onChange: () => void }) {
  * mẫu cho hai ô Màu và Size, nên chuẩn ấy được cưỡng chế bằng HÌNH DẠNG
  * giao diện chứ không bằng một dòng hướng dẫn ai cũng bỏ qua.
  *
- * # Chỉ thêm ở DRAFT
+ * # Thêm từng cái chỉ ở DRAFT; nhập tệp thì cả hàng đang bán
  *
- * Sản phẩm đang chờ duyệt hoặc đang bán thì đổi cấu trúc hàng là đổi thứ
- * người kiểm duyệt đã xem, hoặc thứ khách đang nhìn. Backend từ chối;
- * giao diện không mời.
+ * Thêm vào hàng đang bán đưa nó về hàng chờ duyệt, tức tạm ẩn. Làm từng cái một
+ * thì mỗi size mới là một lần ẩn, nên ở đó chỉ mời nhập cả lượt.
  */
 function Variants({ p, onChange }: { p: Product; onChange: () => void }) {
   const { api } = useSession();
@@ -522,12 +565,15 @@ function Variants({ p, onChange }: { p: Product; onChange: () => void }) {
         </ul>
       )}
 
-      {p.status === "DRAFT" && !open && (
-        <p>
-          <Button variant="secondary" onClick={() => setOpen(true)}>
-            Thêm biến thể
-          </Button>
-        </p>
+      {!open && isEditable(p) && (
+        <div className="actions">
+          {p.status === "DRAFT" && (
+            <Button variant="secondary" onClick={() => setOpen(true)}>
+              Thêm biến thể
+            </Button>
+          )}
+          <VariantImport product={p} onChange={onChange} />
+        </div>
       )}
 
       {p.status === "DRAFT" && open && (
@@ -689,6 +735,7 @@ function EditProduct({ p, onChange }: { p: Product; onChange: () => void }) {
   }
 
   const isActive = p.status === "ACTIVE";
+  const needsReview = p.status !== "DRAFT";
 
   if (!open) {
     return (
@@ -768,7 +815,7 @@ function EditProduct({ p, onChange }: { p: Product; onChange: () => void }) {
       </Field>
       <p className="actions">
         <Button type="submit" disabled={busy}>
-          {isActive ? "Lưu và gửi duyệt lại" : "Lưu"}
+          {needsReview ? "Lưu và gửi duyệt lại" : "Lưu"}
         </Button>
         <Button
           type="button"

@@ -266,11 +266,12 @@ func (i *Item) Sync(s SyncData, now time.Time) {
 	i.availableQuantity = s.AvailableQuantity
 
 	switch {
-	case !s.OfferExists, !s.SellerActive:
-		// Offer bị gỡ hoặc seller bị đình chỉ. Món ở lại giỏ với dấu
+	case !s.OfferExists, !s.SellerActive, !s.IsSellable:
+		// Offer ngừng bán, sản phẩm bị gỡ, hoặc seller bị đình chỉ. KHÔNG báo
+		// "hết hàng": câu ấy bảo khách chờ một món sẽ không quay lại. Món ở lại giỏ với dấu
 		// UNAVAILABLE — khách thấy và tự xóa, hoặc chọn hàng thay thế.
 		i.availability = AvailabilityUnavailable
-	case !s.IsSellable, s.AvailableQuantity <= 0:
+	case s.AvailableQuantity <= 0:
 		i.availability = AvailabilityOutOfStock
 	case s.AvailableQuantity < i.quantity:
 		i.availability = AvailabilityQuantityReduced

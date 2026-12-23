@@ -186,6 +186,37 @@ func (a *productAdapter) IsSKUSellable(ctx context.Context, skuID ids.ID) (bool,
 	return sellable, nil
 }
 
+func (a *productAdapter) SellableSKUs(
+	ctx context.Context, skuIDs []ids.ID,
+) (map[ids.ID]bool, error) {
+	raw := make([]string, 0, len(skuIDs))
+	for _, id := range skuIDs {
+		raw = append(raw, id.String())
+	}
+	found, err := a.api.GetProductsBySKUIDs(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+
+	// Mỗi sản phẩm xét một lần dù có nhiều SKU được hỏi.
+	out := make(map[ids.ID]bool, len(skuIDs))
+	seen := make(map[string]bool, len(found))
+	for _, p := range found {
+		if !p.IsVisible || seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
+		for _, v := range p.Variants {
+			for _, sku := range v.SKUs {
+				if sku.IsSellable {
+					out[ids.ID(sku.ID)] = true
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
 func (a *productAdapter) SKUsOfProducts(
 	ctx context.Context, productIDs []ids.ID,
 ) (map[ids.ID][]ids.ID, error) {
@@ -305,8 +336,11 @@ func (m *Module) GetOffer(ctx context.Context, offerID string) (*OfferView, erro
 	if err != nil {
 		return nil, translateErr(err)
 	}
-	v := toView(o)
-	return &v, nil
+	views, err := m.toViews(ctx, []*domain.Offer{o})
+	if err != nil {
+		return nil, err
+	}
+	return &views[0], nil
 }
 
 func (m *Module) GetOffersBySKU(ctx context.Context, skuID string) ([]OfferView, error) {
@@ -318,7 +352,7 @@ func (m *Module) GetOffersBySKU(ctx context.Context, skuID string) ([]OfferView,
 	if err != nil {
 		return nil, translateErr(err)
 	}
-	return toViews(list), nil
+	return m.toViews(ctx, list)
 }
 
 func (m *Module) GetOffersBySKUs(
@@ -338,9 +372,18 @@ func (m *Module) GetOffersBySKUs(
 		return nil, translateErr(err)
 	}
 
+	var all []*domain.Offer
+	for _, list := range found {
+		all = append(all, list...)
+	}
+	views, err := m.toViews(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make(map[string][]OfferView, len(found))
-	for skuID, list := range found {
-		out[skuID.String()] = toViews(list)
+	for _, v := range views {
+		out[v.SKUID] = append(out[v.SKUID], v)
 	}
 	return out, nil
 }
@@ -365,8 +408,16 @@ func (m *Module) GetOffersByIDs(
 	}
 
 	out := make(map[string]OfferView, len(found))
-	for id, o := range found {
-		out[id.String()] = toView(o)
+	list := make([]*domain.Offer, 0, len(found))
+	for _, o := range found {
+		list = append(list, o)
+	}
+	views, err := m.toViews(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range views {
+		out[v.ID] = v
 	}
 	return out, nil
 }
@@ -416,7 +467,7 @@ func (m *Module) CanSellerCreateOffer(
 
 // ---------------------------------------------------------------- Chuyển đổi
 
-func toView(o *domain.Offer) OfferView {
+func toView(o *domain.Offer, productSellable bool) OfferView {
 	return OfferView{
 		ID:                o.ID().String(),
 		SKUID:             o.SKUID().String(),
@@ -429,16 +480,32 @@ func toView(o *domain.Offer) OfferView {
 		MinOrderQuantity:  o.MinOrderQuantity(),
 		MaxOrderQuantity:  o.MaxOrderQuantity(),
 		Status:            string(o.Status()),
-		IsSellable:        o.IsSellable(),
+		IsSellable:        o.IsSellable() && productSellable,
 	}
 }
 
-func toViews(list []*domain.Offer) []OfferView {
+// toViews tra trạng thái sản phẩm MỘT lượt cho cả danh sách.
+//
+// Giỏ hàng đọc `IsSellable` ở đây để biết món nào còn mua được, nên thiếu trạng
+// thái sản phẩm là hàng bị gỡ vẫn đặt được từ giỏ.
+func (m *Module) toViews(ctx context.Context, list []*domain.Offer) ([]OfferView, error) {
+	if len(list) == 0 {
+		return []OfferView{}, nil
+	}
+	skuIDs := make([]ids.ID, 0, len(list))
+	for _, o := range list {
+		skuIDs = append(skuIDs, o.SKUID())
+	}
+	sellable, err := m.svc.SellableSKUs(ctx, skuIDs)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+
 	out := make([]OfferView, 0, len(list))
 	for _, o := range list {
-		out = append(out, toView(o))
+		out = append(out, toView(o, sellable[o.SKUID()]))
 	}
-	return out
+	return out, nil
 }
 
 func translateErr(err error) error {

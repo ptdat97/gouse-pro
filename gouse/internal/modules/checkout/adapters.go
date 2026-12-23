@@ -16,6 +16,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/marketplace"
 	"github.com/fashion-commerce/platform/internal/modules/order"
 	"github.com/fashion-commerce/platform/internal/modules/payment"
+	"github.com/fashion-commerce/platform/internal/modules/product"
 	"github.com/fashion-commerce/platform/internal/modules/promotion"
 	"github.com/fashion-commerce/platform/internal/modules/seller"
 	"github.com/fashion-commerce/platform/internal/platform/opsconfig"
@@ -199,6 +200,31 @@ func (a *sellerAdapter) InventoryOwnerID(
 		return "", err
 	}
 	return ids.ID(inventory.OwnerForSeller(v.ID, v.IsInternal)), nil
+}
+
+// productAdapter nối tới module product.
+type productAdapter struct{ api product.API }
+
+var _ application.ProductPort = (*productAdapter)(nil)
+
+func (a *productAdapter) TakenDownSKUs(
+	ctx context.Context, skuIDs []ids.ID,
+) (map[ids.ID]bool, error) {
+	raw := make([]string, 0, len(skuIDs))
+	for _, id := range skuIDs {
+		raw = append(raw, id.String())
+	}
+	found, err := a.api.GetProductsBySKUIDs(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	out := map[ids.ID]bool{}
+	for skuID, p := range found {
+		if p.IsTakenDown {
+			out[ids.ID(skuID)] = true
+		}
+	}
+	return out, nil
 }
 
 // commissionAdapter nối tới module marketplace.

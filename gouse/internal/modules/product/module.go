@@ -13,6 +13,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/product/infrastructure/inmemory"
 	productpg "github.com/fashion-commerce/platform/internal/modules/product/infrastructure/postgres"
 	producthttp "github.com/fashion-commerce/platform/internal/modules/product/interfaces/http"
+	"github.com/fashion-commerce/platform/internal/platform/audit"
 	"github.com/fashion-commerce/platform/internal/platform/database"
 	"github.com/fashion-commerce/platform/internal/platform/eventbus"
 )
@@ -49,6 +50,10 @@ type Config struct {
 	// Có thể nil: tìm kiếm vẫn chạy, chỉ là không ghi tín hiệu. Không chặn
 	// tìm kiếm vì mất một tín hiệu nhẹ hơn mất khả năng tìm sản phẩm.
 	Events *eventbus.Outbox
+
+	// Audit ghi vết lệnh gỡ và khôi phục sản phẩm. Thiếu thì hai thao tác ấy bị
+	// từ chối.
+	Audit *audit.Recorder
 }
 
 // New khởi tạo module product.
@@ -80,6 +85,9 @@ func New(cfg Config) (*Module, error) {
 		}
 		if cfg.Events != nil {
 			deps.SearchSignals = NewSearchSignalPublisher(cfg.Events)
+		}
+		if cfg.Audit != nil {
+			deps.Audit = &auditRecorder{rec: cfg.Audit}
 		}
 		return &Module{svc: application.NewService(deps)}, nil
 
@@ -411,6 +419,7 @@ func toProductView(p *domain.Product) ProductView {
 		GenderTarget:        string(p.GenderTarget()),
 		Status:              string(p.Status()),
 		IsVisible:           p.IsVisibleToCustomer(),
+		IsTakenDown:         p.IsTakenDown(),
 		SellerID:            p.CreatedBySellerID().String(),
 		Images:              p.Images(),
 		Variants:            toVariantViews(p.Variants()),

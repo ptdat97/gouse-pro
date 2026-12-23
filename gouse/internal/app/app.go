@@ -117,12 +117,17 @@ func Build(
 	if db != nil {
 		searchOutbox = eventbus.NewOutbox(db.Pool())
 	}
+	var productAudit *audit.Recorder
+	if db != nil {
+		productAudit = audit.NewRecorder(db.Pool())
+	}
 
 	productModule, err := product.New(product.Config{
 		Storage: cfg.Modules.Storage,
 		Catalog: catalogModule,
 		DB:      db,
 		Events:  searchOutbox,
+		Audit:   productAudit,
 	})
 	if err != nil {
 		return Modules{}, err
@@ -504,6 +509,7 @@ func Build(
 			Storage:     "postgres",
 			DB:          db,
 			Cart:        cartModule,
+			Product:     productModule,
 			Inventory:   inventoryModule,
 			Marketplace: marketplaceModule,
 			Order:       orderModule,
@@ -1134,6 +1140,9 @@ func RegisterRoutes(
 			mux.Handle("POST /api/v1/seller/products/{product_id}/variants", sellerProduct)
 			mux.Handle("PATCH /api/v1/seller/products/{product_id}", sellerProduct)
 			mux.Handle("POST /api/v1/seller/products/{product_id}/submit", sellerProduct)
+			mux.Handle("POST /api/v1/seller/products/{product_id}/variants/import", sellerProduct)
+			mux.Handle("POST /api/v1/seller/products/{product_id}/pause", sellerProduct)
+			mux.Handle("POST /api/v1/seller/products/{product_id}/resume", sellerProduct)
 
 			adminProductMux := http.NewServeMux()
 			m.product.RegisterAdminRoutes(adminProductMux, log)
@@ -1147,6 +1156,9 @@ func RegisterRoutes(
 			mux.Handle("GET /api/v1/admin/products/pending", adminProduct)
 			mux.Handle("POST /api/v1/admin/products/{product_id}/approve", adminProduct)
 			mux.Handle("POST /api/v1/admin/products/{product_id}/reject", adminProduct)
+			mux.Handle("GET /api/v1/admin/products", adminProduct)
+			mux.Handle("POST /api/v1/admin/products/{product_id}/take-down", adminProduct)
+			mux.Handle("POST /api/v1/admin/products/{product_id}/restore", adminProduct)
 		}
 
 		if m.fulfillment != nil {

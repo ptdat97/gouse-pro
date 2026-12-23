@@ -22,6 +22,9 @@ var ErrNotFound = errors.New("product: không tìm thấy")
 // danh kho — tồn kho và đơn hàng sẽ trỏ nhầm chỗ.
 var ErrSKUCodeTaken = errors.New("product: mã SKU đã được dùng")
 
+// ErrConcurrentUpdate khi sản phẩm đã bị người khác sửa sau lúc mình đọc.
+var ErrConcurrentUpdate = errors.New("product: sản phẩm vừa được người khác thay đổi")
+
 // ErrSlugTaken khi slug đã thuộc về một sản phẩm khác.
 //
 // Slug nằm trên URL công khai; trùng slug nghĩa là hai sản phẩm tranh nhau
@@ -35,7 +38,15 @@ var ErrSlugTaken = errors.New("product: slug đã được dùng")
 // database phụ thuộc domain. Nhờ vậy đổi PostgreSQL sang thứ khác không
 // phải sửa một dòng nào trong domain.
 type ProductRepository interface {
+	// Save trả ErrConcurrentUpdate nếu có người khác vừa sửa cùng sản phẩm.
 	Save(ctx context.Context, p *Product) error
+
+	// SaveWithAudit lưu và chạy fn trong CÙNG một giao dịch: fn hỏng thì sản
+	// phẩm giữ nguyên.
+	SaveWithAudit(ctx context.Context, p *Product, fn func(ctx context.Context) error) error
+
+	// TakenSKUCodes trả những mã đã có trên hệ thống, trong số các mã được hỏi.
+	TakenSKUCodes(ctx context.Context, codes []string) (map[string]bool, error)
 
 	FindByID(ctx context.Context, id ids.ID) (*Product, error)
 	FindBySlug(ctx context.Context, slug string) (*Product, error)

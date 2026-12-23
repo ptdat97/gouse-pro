@@ -295,8 +295,9 @@ func (o *Offer) IsSellable() bool { return o.status.IsSellable() }
 //
 // # Vì sao quy tắc này phải nằm ở ĐÚNG MỘT chỗ
 //
-// Nó có ba đầu vào thuộc ba module khác nhau — trạng thái offer
-// (marketplace), tồn kho (inventory), trạng thái nhà bán (seller) — nên
+// Nó có bốn đầu vào thuộc bốn module khác nhau — trạng thái offer
+// (marketplace), trạng thái sản phẩm (product), tồn kho (inventory), trạng
+// thái nhà bán (seller) — nên
 // mỗi nơi cần trả lời đều bị cám dỗ tự ghép lấy phần mình có. Đã xảy ra
 // đúng như vậy, ba nơi ba câu trả lời:
 //
@@ -314,11 +315,15 @@ func (o *Offer) IsSellable() bool { return o.status.IsSellable() }
 // hàng" hay "tài khoản đang bị đình chỉ" — nhà bán thấy `is_sellable:
 // true` trong khi khách không mua được.
 //
-// `inStock` là câu trả lời của inventory, `sellerActive` của seller.
+// Thiếu `productSellable` từng để lọt một đường nữa: gỡ một SẢN PHẨM không đổi
+// trạng thái offer nào, nên hàng đã nằm trong giỏ vẫn mua được (CORE-7).
+//
+// `productSellable` là câu trả lời của product, `inStock` của inventory,
+// `sellerActive` của seller.
 // Hàm này KHÔNG tự đi hỏi: domain không gọi module khác. Bên gọi tra theo
 // LÔ rồi truyền vào.
-func CanCustomerBuy(o *Offer, inStock, sellerActive bool) bool {
-	return o != nil && o.IsSellable() && inStock && sellerActive
+func CanCustomerBuy(o *Offer, productSellable, inStock, sellerActive bool) bool {
+	return o != nil && o.IsSellable() && productSellable && inStock && sellerActive
 }
 
 // IsVisibleToCustomer cho biết offer có hiện trên trang sản phẩm không.

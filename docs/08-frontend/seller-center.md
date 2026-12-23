@@ -184,6 +184,14 @@ Khi tạo sản phẩm mới:
     → gợi ý: "Có phải bạn muốn bán sản phẩm này?"
 ```
 
+### Ngừng bán và nhập phân loại từ tệp
+
+- Hàng đang bán có nút **Ngừng bán**, hàng đang ngừng có nút **Bán lại**.
+- Hàng bị nền tảng gỡ hiện lý do và không có nút Bán lại; sửa xong gửi duyệt lại.
+- Tệp CSV được đọc ngay trên trình duyệt. Dòng sai được chỉ rõ dòng và cột, và chưa có
+  dòng nào được lưu.
+- Tệp chỉ gồm phân loại và SKU. Giá và tồn kho vẫn đặt ở bước riêng.
+
 ### Thông báo lỗi hữu ích
 
 ```text

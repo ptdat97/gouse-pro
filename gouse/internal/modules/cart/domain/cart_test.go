@@ -163,7 +163,7 @@ func TestAnInvalidItemIsFlaggedNotDeleted(t *testing.T) {
 				OfferExists: true, SellerActive: true,
 				IsSellable: false, AvailableQuantity: 50,
 			},
-			expected: domain.AvailabilityOutOfStock,
+			expected: domain.AvailabilityUnavailable,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1212,6 +1212,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/seller/products/{product_id}/variants/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập nhiều biến thể và SKU một lượt
+         * @description Mỗi dòng là một tổ hợp màu + size kèm đúng một SKU.
+         *
+         *     **Tất cả hoặc không gì.** Có lỗi thì KHÔNG dòng nào được nhập, và
+         *     `field_errors` liệt kê MỌI lỗi của tệp dưới dạng `rows[i].cột` (đếm từ 0).
+         *
+         *     Nhập vào hàng đang bán hoặc bị gỡ đưa sản phẩm về hàng chờ duyệt.
+         */
+        post: operations["importMyProductVariants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seller/products/{product_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ngừng bán sản phẩm của mình
+         * @description `ACTIVE` → `INACTIVE`. Hàng trong giỏ của khách không mua được nữa; phiên thanh
+         *     toán đã mở thì vẫn hoàn tất được.
+         */
+        post: operations["pauseMyProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/seller/products/{product_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bán lại sản phẩm đã ngừng
+         * @description `INACTIVE` → `ACTIVE`, không cần duyệt lại vì nội dung không đổi.
+         */
+        post: operations["resumeMyProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm sản phẩm ở mọi trạng thái
+         * @description Sản phẩm của MỌI gian hàng, để gỡ hoặc cho bán lại. Chờ duyệt có đường
+         *     riêng ở `listPendingProducts`.
+         */
+        get: operations["listAllProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/take-down": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gỡ sản phẩm vi phạm
+         * @description Khách không mua được nữa: trang sản phẩm, giỏ hàng đang có món này, và phiên
+         *     thanh toán đã mở đều bị chặn. Đơn đã đặt KHÔNG bị ảnh hưởng, và các sản phẩm
+         *     khác của nhà bán vẫn bán.
+         *
+         *     Nhà bán đọc được nguyên văn lý do, không tự bật lại được, nhưng sửa rồi gửi
+         *     duyệt lại được. Có vết kiểm toán trong cùng giao dịch.
+         */
+        post: operations["takeDownProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gỡ lệnh gỡ sản phẩm
+         * @description Trả sản phẩm về trạng thái TRƯỚC khi bị gỡ: hàng nhà bán đang tự tạm ngừng thì
+         *     vẫn tạm ngừng. Có vết kiểm toán.
+         */
+        post: operations["restoreProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/pending": {
         parameters: {
             query?: never;
@@ -3580,6 +3713,12 @@ export interface components {
             material_avoidance?: string[];
         };
         /**
+         * @description Vòng đời sản phẩm. Hàng bị nền tảng GỠ là `INACTIVE` kèm `takedown`, không phải
+         *     một trạng thái riêng.
+         * @enum {string}
+         */
+        ProductStatus: "DRAFT" | "PENDING_REVIEW" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
+        /**
          * @description Sản phẩm nhìn từ phía gian hàng.
          *
          *     Khác `ProductDetail` của cửa hàng: có `status` và `rejection_reason` —
@@ -3589,10 +3728,18 @@ export interface components {
             id: components["schemas"]["Id"];
             name: string;
             slug?: string;
-            /** @enum {string} */
-            status: "DRAFT" | "PENDING_REVIEW" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
+            status: components["schemas"]["ProductStatus"];
             /** @description Vì sao bị từ chối. Rỗng khi chưa từng bị từ chối. */
             rejection_reason?: string;
+            /**
+             * @description Có mặt khi NỀN TẢNG đã gỡ sản phẩm. Khi đó `INACTIVE` không phải nhà bán tự
+             *     tạm ngừng, và `resumeMyProduct` bị từ chối.
+             */
+            takedown?: {
+                reason: string;
+                /** Format: date-time */
+                at: string;
+            };
             brand_id?: components["schemas"]["Id"];
             product_type?: string;
             /**
@@ -7171,6 +7318,334 @@ export interface operations {
                 content?: never;
             };
             /** @description Sản phẩm không ở trạng thái cho phép gửi duyệt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importMyProductVariants: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rows: {
+                        color?: string;
+                        size?: string;
+                        /** @example #1B2A49 */
+                        color_hex?: string;
+                        sku_code: string;
+                        barcode?: string;
+                        weight_gram?: number;
+                        length_mm?: number;
+                        width_mm?: number;
+                        height_mm?: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhập mọi dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProduct"];
+                };
+            };
+            /** @description Tệp có lỗi — xem `field_errors` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sản phẩm đang chờ duyệt, tạm ngừng hoặc đã lưu trữ */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pauseMyProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sản phẩm sau thao tác */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProduct"];
+                };
+            };
+            /** @description Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sản phẩm không đang bán */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resumeMyProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sản phẩm sau thao tác */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProduct"];
+                };
+            };
+            /** @description Không tìm thấy sản phẩm, HOẶC sản phẩm của gian hàng khác */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sản phẩm không ở trạng thái tạm ngừng, hoặc đã bị nền tảng gỡ */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAllProducts: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Liên kết sản phẩm, mã sản phẩm, slug, hoặc một phần tên. Khiếu nại
+                 *     thường tới dưới dạng một liên kết.
+                 */
+                q?: string;
+                status?: components["schemas"]["ProductStatus"];
+                seller_id?: components["schemas"]["Id"];
+                /** @description Số bản ghi tối đa mỗi trang. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Con trỏ trang tiếp, lấy từ `pagination.next_cursor`.
+                 *
+                 *     **Chuỗi ĐỤC.** Hình dạng bên trong là chuyện của máy chủ và đổi được
+                 *     bất cứ lúc nào — client chỉ được truyền lại nguyên văn, không được
+                 *     tự dựng, tự cộng hay tự diễn giải.
+                 *
+                 *     Con trỏ sai định dạng trả `400`, không lặng lẽ đọc lại từ đầu: đọc
+                 *     lại từ đầu làm client tưởng đang ở trang sau, nhận về trang đầu, rồi
+                 *     lặp vô hạn nếu nó cứ đi tiếp theo con trỏ trả về.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang sản phẩm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SellerProduct"][];
+                        pagination: components["schemas"]["CursorPagination"];
+                    };
+                };
+            };
+            /** @description Bộ lọc hoặc con trỏ trang không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    takeDownProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sản phẩm sau thao tác */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProduct"];
+                };
+            };
+            /** @description Lý do thiếu, quá ngắn, hoặc không có nội dung thật */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Sản phẩm không đang bán hoặc đã bị gỡ */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restoreProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sản phẩm sau thao tác */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProduct"];
+                };
+            };
+            /** @description Lý do thiếu, quá ngắn, hoặc không có nội dung thật */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Sản phẩm không bị gỡ, hoặc nhà bán đã sửa và đang chờ duyệt */
             409: {
                 headers: {
                     [name: string]: unknown;

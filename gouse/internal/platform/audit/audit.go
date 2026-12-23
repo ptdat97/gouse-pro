@@ -62,6 +62,7 @@ const (
 	ResourceContent   = "CONTENT"
 	ResourceOrder     = "ORDER"
 	ResourceConfig    = "CONFIG"
+	ResourceProduct   = "PRODUCT"
 
 	// ResourceSettlement: đợt đối soát của nhà bán.
 	//

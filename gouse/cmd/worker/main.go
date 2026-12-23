@@ -514,6 +514,7 @@ func run() error {
 		Storage:     "postgres",
 		DB:          db,
 		Cart:        cartModule,
+		Product:     productModule,
 		Inventory:   inventoryModule,
 		Marketplace: marketplaceModule,
 		Order:       orderModule,

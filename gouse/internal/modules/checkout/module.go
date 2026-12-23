@@ -19,6 +19,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/inventory"
 	"github.com/fashion-commerce/platform/internal/modules/marketplace"
 	"github.com/fashion-commerce/platform/internal/modules/order"
+	"github.com/fashion-commerce/platform/internal/modules/product"
 	"github.com/fashion-commerce/platform/internal/modules/promotion"
 	"github.com/fashion-commerce/platform/internal/modules/seller"
 	"github.com/fashion-commerce/platform/internal/platform/database"
@@ -45,9 +46,13 @@ type Config struct {
 
 	DB *database.DB
 
-	// Bốn module checkout điều phối. Thiếu bất kỳ cái nào thì luồng mua
+	// Các module checkout điều phối. Thiếu bất kỳ cái nào thì luồng mua
 	// hàng không chạy được, nên tất cả đều BẮT BUỘC.
-	Cart        cart.API
+	Cart cart.API
+
+	// Product cho biết hàng nào đã bị nền tảng gỡ sau lúc khách mở phiên.
+	Product product.API
+
 	Inventory   inventory.API
 	Marketplace marketplace.API
 	Order       order.API
@@ -105,6 +110,7 @@ func New(cfg Config) (*Module, error) {
 		ok   bool
 	}{
 		{"cart", cfg.Cart != nil},
+		{"product", cfg.Product != nil},
 		{"inventory", cfg.Inventory != nil},
 		{"marketplace", cfg.Marketplace != nil},
 		{"order", cfg.Order != nil},
@@ -118,6 +124,7 @@ func New(cfg Config) (*Module, error) {
 	deps := application.Deps{
 		Checkouts:   checkoutpg.NewCheckoutStore(cfg.DB.Pool()),
 		Carts:       &cartAdapter{api: cfg.Cart},
+		Products:    &productAdapter{api: cfg.Product},
 		Inventory:   &inventoryAdapter{api: cfg.Inventory},
 		Commissions: &commissionAdapter{api: cfg.Marketplace},
 		Sellers:     &sellerAdapter{api: cfg.Seller},
@@ -429,6 +436,8 @@ func translateErr(err error) error {
 		return ErrExpired
 	case errors.Is(err, application.ErrOutOfStock):
 		return ErrOutOfStock
+	case errors.Is(err, application.ErrProductTakenDown):
+		return ErrProductTakenDown
 	case errors.Is(err, domain.ErrNoAddress):
 		return ErrNoAddress
 	case errors.Is(err, domain.ErrTooManyExtends):

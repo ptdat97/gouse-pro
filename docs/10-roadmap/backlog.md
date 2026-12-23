@@ -8820,6 +8820,42 @@ tồn tại với khách.
 theo thứ tự đăng, cũ trước. Thẻ sản phẩm chưa hiện tên thương hiệu vì API chỉ trả mã.
 Triển khai API trước web.
 
+### CORE-7 — ĐÃ LÀM 23/12/2026 — gỡ, ngừng bán, nhập phân loại hàng loạt
+
+Trước đây gặp một món hàng giả thì chỉ có cách đình chỉ cả nhà bán. Khi làm mới thấy
+phần nặng hơn: giỏ hàng, buy box và trang sản phẩm KHÔNG hỏi trạng thái sản phẩm. Hàng
+ngừng bán biến khỏi danh sách nhưng ai đã bỏ vào giỏ vẫn mua được.
+
+**Đã làm:**
+
+- Quản trị tìm theo tên, mã hay liên kết, gỡ kèm lý do, khôi phục. Nhà bán thấy lý do,
+  không tự bật lại được, sửa rồi gửi duyệt lại được.
+- Nhà bán tự ngừng bán và bán lại.
+- Mọi nơi bán đều hỏi trạng thái sản phẩm; phiên thanh toán mở trước khi gỡ cũng bị
+  chặn. Giỏ ghi "Không còn được bán", trước đây ghi nhầm là hết hàng.
+- Khóa lạc quan trên sản phẩm (migration 74): trước đây lưu một bản cũ là ghi đè hết.
+- Vá đường vòng: API từng cho thêm phân loại vào hàng đang bán mà không qua duyệt.
+- Nhập phân loại từ CSV, tối đa 200 dòng, tất cả hoặc không gì.
+
+**Kiểm chứng:** 21 phép phá đều đỏ; 28 bài trình duyệt xanh.
+
+**Còn mở:** không gửi email báo nhà bán khi bị gỡ (chờ CORE-1); tệp nhập chưa gồm giá
+và tồn kho; chưa có nút lưu trữ vĩnh viễn (NDD-6). Bản mã này cần migration 74 trước
+khi khởi động.
+
+### NDD — đối chiếu nguyên tắc không phá hủy dữ liệu (P18)
+
+Hiện trạng và hệ quả từng mục: [non-destructive.md](../05-data/non-destructive.md) mục 7.
+
+| Mã | Việc | Nên làm khi |
+|---|---|---|
+| NDD-1 | Ghi `audit_log` khi duyệt và từ chối sản phẩm, cùng giao dịch | Ngay, trước khi có nhà bán ngoài |
+| NDD-2 | Ghi `audit_log` khi chuyển hồ sơ nhà bán sang chờ duyệt | Cùng CORE-6 |
+| NDD-3 | Cấp và thu hồi vai trò bắt buộc kèm vết | Trước khi có trang quản lý nhân viên |
+| NDD-4 | Lưu sản phẩm bằng cách cập nhật từng biến thể thay vì xóa rồi ghi lại | Trước khi cho sửa hay ngừng từng SKU |
+| NDD-5 | Đường xử lý yêu cầu xóa dữ liệu cá nhân, gồm địa chỉ trong đơn | Trước khi mở bán rộng |
+| NDD-6 | API và nút lưu trữ sản phẩm | Khi có nhu cầu |
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này

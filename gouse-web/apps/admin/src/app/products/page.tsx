@@ -211,6 +211,14 @@ function Card({
         </Alert>
       )}
 
+      {/* Duyệt món này là cho lên kệ lại thứ nền tảng từng lấy xuống. */}
+      {p.takedown && (
+        <Alert tone="danger">
+          Đã bị gỡ khỏi sàn lúc {dateTime(p.takedown.at)}: {p.takedown.reason}. Kiểm đúng chỗ
+          này trước khi duyệt.
+        </Alert>
+      )}
+
       <p className="muted">{p.description || "(chưa có mô tả)"}</p>
 
       <div className="detail__grid">

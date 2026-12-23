@@ -615,6 +615,11 @@ func translate(err error) error {
 		return apierror.New(apierror.CodeInsufficientInventory,
 			"Một số sản phẩm không đủ số lượng")
 
+	case errors.Is(err, application.ErrProductTakenDown):
+		return apierror.New(apierror.CodeOfferNotAvailable,
+			"Một sản phẩm trong đơn vừa bị gỡ khỏi cửa hàng. Quay lại giỏ hàng "+
+				"để đặt các món còn lại.")
+
 	case errors.Is(err, application.ErrPromotionUnavailable):
 		return apierror.New(apierror.CodeValidationFailed,
 			"Tính năng mã giảm giá chưa sẵn sàng")

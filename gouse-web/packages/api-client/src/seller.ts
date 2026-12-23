@@ -429,3 +429,32 @@ export function updateMyProduct(
     input,
   );
 }
+
+export type ImportVariantRow =
+  operations["importMyProductVariants"]["requestBody"]["content"]["application/json"]["rows"][number];
+export type VariantsImported = Ok<operations["importMyProductVariants"]>;
+
+/** Số dòng tối đa một lần nhập — khớp `MaxImportRows` ở máy chủ. */
+export const MAX_IMPORT_ROWS = 200;
+
+/** Nhập nhiều biến thể: tất cả hoặc không gì, lỗi trả về theo từng dòng. */
+export function importMyProductVariants(
+  api: ApiClient,
+  productID: string,
+  rows: ImportVariantRow[],
+): Promise<VariantsImported> {
+  return api.post<VariantsImported>(
+    `/api/v1/seller/products/${encodeURIComponent(productID)}/variants/import`,
+    { rows },
+  );
+}
+
+/** Tự ngừng bán sản phẩm của mình. */
+export function pauseMyProduct(api: ApiClient, id: string): Promise<ProductSubmitted> {
+  return api.post<ProductSubmitted>(`/api/v1/seller/products/${encodeURIComponent(id)}/pause`);
+}
+
+/** Bán lại hàng mình đã ngừng. Hàng do nền tảng gỡ thì máy chủ từ chối. */
+export function resumeMyProduct(api: ApiClient, id: string): Promise<ProductSubmitted> {
+  return api.post<ProductSubmitted>(`/api/v1/seller/products/${encodeURIComponent(id)}/resume`);
+}

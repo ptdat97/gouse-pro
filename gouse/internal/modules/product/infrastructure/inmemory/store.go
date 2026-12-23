@@ -77,6 +77,8 @@ func snapshot(p *domain.Product) domain.RestoreProductParams {
 		GenderTarget:        p.GenderTarget(),
 		Status:              p.Status(),
 		RejectionReason:     p.RejectionReason(),
+		Takedown:            p.Takedown(),
+		Version:             p.Version(),
 		CreatedBySellerID:   p.CreatedBySellerID(),
 		Images:              p.Images(), // đã là bản sao
 		Variants:            copied,
@@ -134,9 +136,21 @@ func restore(p domain.RestoreProductParams) *domain.Product {
 	return domain.RestoreProduct(p)
 }
 
-func (s *ProductStore) Save(_ context.Context, p *domain.Product) error {
+func (s *ProductStore) Save(ctx context.Context, p *domain.Product) error {
+	return s.SaveWithAudit(ctx, p, nil)
+}
+
+// SaveWithAudit chạy fn TRƯỚC khi ghi: bộ nhớ không có giao dịch để hoàn tác.
+func (s *ProductStore) SaveWithAudit(
+	ctx context.Context, p *domain.Product, fn func(ctx context.Context) error,
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Khóa lạc quan, cùng quy tắc với PostgreSQL.
+	if old, ok := s.byID[p.ID()]; ok && old.Version != p.Version() {
+		return domain.ErrConcurrentUpdate
+	}
 
 	// Mô phỏng ràng buộc UNIQUE trên slug.
 	if existingID, ok := s.bySlug[p.Slug()]; ok && existingID != p.ID() {
@@ -151,6 +165,13 @@ func (s *ProductStore) Save(_ context.Context, p *domain.Product) error {
 			return domain.ErrSKUCodeTaken
 		}
 	}
+
+	if fn != nil {
+		if err := fn(ctx); err != nil {
+			return err
+		}
+	}
+	p.MarkSaved(p.Version() + 1)
 
 	// Nếu là cập nhật, dọn các ánh xạ cũ trước khi ghi lại. Không dọn thì
 	// SKU đã bị xóa khỏi sản phẩm vẫn chiếm mã của nó mãi mãi.
@@ -168,6 +189,20 @@ func (s *ProductStore) Save(_ context.Context, p *domain.Product) error {
 		s.skuIDToProduct[sku.ID()] = p.ID()
 	}
 	return nil
+}
+
+// TakenSKUCodes trả những mã đã có trong kho.
+func (s *ProductStore) TakenSKUCodes(_ context.Context, codes []string) (map[string]bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := map[string]bool{}
+	for _, code := range codes {
+		if _, ok := s.skuCodeToProduct[code]; ok {
+			out[code] = true
+		}
+	}
+	return out, nil
 }
 
 // forgetSKUs xóa ánh xạ SKU của một bản chụp cũ. Bên gọi phải giữ khóa.

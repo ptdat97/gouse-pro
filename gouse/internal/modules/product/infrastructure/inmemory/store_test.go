@@ -325,6 +325,7 @@ func TestUpdateDropsStaleSKUMapping(t *testing.T) {
 		Name:       p.Name(),
 		Slug:       p.Slug(),
 		Status:     p.Status(),
+		Version:    p.Version(),
 		CreatedAt:  p.CreatedAt(),
 		UpdatedAt:  testNow,
 	})

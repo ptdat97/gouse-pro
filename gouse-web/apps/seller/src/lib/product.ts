@@ -22,8 +22,11 @@ type Tone = "neutral" | "success" | "warning" | "danger" | "info";
 export function productStatusLabel(
   s: string | undefined,
   rejectionReason?: string | null,
+  takenDown = false,
 ): string {
   if (s === "DRAFT" && rejectionReason) return "Bị trả về";
+  // Cùng `INACTIVE` nhưng nhà bán không tự bật lại được, nên phải gọi khác tên.
+  if (s === "INACTIVE" && takenDown) return "Bị nền tảng gỡ";
   switch (s) {
     case "DRAFT":
       return "Nháp";
@@ -43,7 +46,9 @@ export function productStatusLabel(
 export function productTone(
   s: string | undefined,
   rejectionReason?: string | null,
+  takenDown = false,
 ): Tone {
+  if (s === "INACTIVE" && takenDown) return "danger";
   // Bị trả về là việc CẦN LÀM: có lý do để đọc và có thể gửi lại ngay.
   if (s === "DRAFT" && rejectionReason) return "danger";
   switch (s) {

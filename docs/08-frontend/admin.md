@@ -10,7 +10,7 @@
 Users          — người dùng
 Sellers        — nhà bán, duyệt hồ sơ
 Creators       — creator, duyệt hồ sơ
-Products       — danh mục, duyệt sản phẩm, gộp trùng lặp
+Products       — danh mục, duyệt sản phẩm, tìm và gỡ hàng trên sàn, gộp trùng lặp
 Orders         — đơn hàng, hỗ trợ khách
 Brands         — thương hiệu, ủy quyền
 Content        — kiểm duyệt nội dung
@@ -91,7 +91,7 @@ dịch chứ không phải một mục menu âm thầm biến mất.
 4. Xác thực hai lớp
 ```
 
-Các thao tác cần lý do: điều chỉnh sổ cái, điều chỉnh tồn kho, đình chỉ seller/creator, gỡ nội dung, hủy đơn, hoàn tiền ngoài quy trình.
+Các thao tác cần lý do: điều chỉnh sổ cái, điều chỉnh tồn kho, đình chỉ seller/creator, gỡ hoặc khôi phục sản phẩm, gỡ nội dung, hủy đơn, hoàn tiền ngoài quy trình.
 
 ---
 

@@ -187,6 +187,9 @@ GET    /api/v1/seller/dashboard
 GET    /api/v1/seller/products
 POST   /api/v1/seller/products
 PATCH  /api/v1/seller/products/{id}
+POST   /api/v1/seller/products/{id}/pause
+POST   /api/v1/seller/products/{id}/resume
+POST   /api/v1/seller/products/{id}/variants/import
 
 GET    /api/v1/seller/offers
 POST   /api/v1/seller/offers
@@ -256,6 +259,8 @@ POST   /api/v1/admin/creators/{id}/approve
 
 GET    /api/v1/admin/products
 POST   /api/v1/admin/products/{id}/approve
+POST   /api/v1/admin/products/{id}/take-down
+POST   /api/v1/admin/products/{id}/restore
 POST   /api/v1/admin/products/merge
 
 GET    /api/v1/admin/orders

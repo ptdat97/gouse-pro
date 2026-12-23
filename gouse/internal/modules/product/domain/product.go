@@ -44,6 +44,11 @@ var (
 	ErrEmptyImageURL      = errors.New("product: đường dẫn ảnh rỗng")
 	ErrEmptyAttribute     = errors.New("product: thuộc tính có khóa hoặc giá trị rỗng")
 	ErrNilSKU             = errors.New("product: SKU rỗng")
+
+	// ErrTakenDown khi nhà bán bật lại hàng do NỀN TẢNG gỡ.
+	ErrTakenDown           = errors.New("product: sản phẩm đã bị nền tảng gỡ")
+	ErrNotTakenDown        = errors.New("product: sản phẩm không bị gỡ")
+	ErrEmptyTakedownReason = errors.New("product: phải nêu lý do gỡ")
 )
 
 // ProductType phân loại sản phẩm.
@@ -141,7 +146,11 @@ func (s Status) canTransitionTo(next Status) bool {
 			next == StatusPendingReview
 	case StatusInactive:
 		// Bật lại được, không cần duyệt lại: nội dung không đổi.
-		return next == StatusActive || next == StatusArchived
+		//
+		// PENDING_REVIEW: chỉ hàng bị nền tảng GỠ mới đi nhánh này, sau khi nhà
+		// bán sửa theo lý do gỡ. `Edit` là chỗ kẹp điều kiện ấy.
+		return next == StatusActive || next == StatusArchived ||
+			next == StatusPendingReview
 	case StatusArchived:
 		// Ngừng vĩnh viễn. Không có đường ra.
 		//
@@ -180,6 +189,12 @@ type Product struct {
 
 	status          Status
 	rejectionReason string
+
+	// takedown khác nil khi NỀN TẢNG đã gỡ sản phẩm và chưa ai gỡ lệnh ấy.
+	takedown *Takedown
+
+	// version phục vụ khóa lạc quan. 0 = chưa từng lưu.
+	version int
 
 	// createdBySellerID rỗng nghĩa là danh mục chuẩn của nền tảng.
 	createdBySellerID ids.ID
@@ -300,6 +315,8 @@ type RestoreProductParams struct {
 
 	Status          Status
 	RejectionReason string
+	Takedown        *Takedown
+	Version         int
 
 	CreatedBySellerID ids.ID
 	Images            []string
@@ -334,6 +351,8 @@ func RestoreProduct(p RestoreProductParams) *Product {
 		genderTarget:        p.GenderTarget,
 		status:              p.Status,
 		rejectionReason:     p.RejectionReason,
+		takedown:            p.Takedown.clone(),
+		version:             p.Version,
 		createdBySellerID:   p.CreatedBySellerID,
 		images:              p.Images,
 		variants:            p.Variants,
@@ -436,6 +455,11 @@ func (p *Product) AddVariant(v *Variant, now time.Time) error {
 // Đây là chỗ áp dụng các kiểm tra tự động ở mục 6 của đặc tả. Kiểm tra tại
 // thời điểm gửi duyệt, không phải lúc tạo — cho phép lưu nháp dở dang.
 func (p *Product) SubmitForReview(now time.Time) error {
+	// Kẹp ở đây chứ không dựa vào bảng chuyển trạng thái: bảng ấy cho hàng đang
+	// bán và hàng bị gỡ về chờ duyệt, nhưng chỉ qua đường SỬA.
+	if p.status != StatusDraft {
+		return ErrInvalidStatus
+	}
 	if err := p.CheckReadyForReview(); err != nil {
 		return err
 	}
@@ -508,6 +532,8 @@ func (p *Product) Approve(now time.Time) error {
 		p.publishedAt = now
 	}
 	p.rejectionReason = ""
+	// Duyệt lại sau khi nhà bán sửa cũng là gỡ lệnh gỡ hàng.
+	p.takedown = nil
 	return nil
 }
 
@@ -533,7 +559,13 @@ func (p *Product) Deactivate(now time.Time) error {
 }
 
 // Reactivate bán lại sau khi tạm ngừng.
+//
+// Hàng do nền tảng gỡ thì KHÔNG bật lại bằng đường này: đó là thao tác của
+// nhà bán, và cho phép nó là biến lệnh gỡ thành một lời đề nghị.
 func (p *Product) Reactivate(now time.Time) error {
+	if p.IsTakenDown() {
+		return ErrTakenDown
+	}
 	return p.transition(StatusActive, now)
 }
 
@@ -619,10 +651,12 @@ type EditParams struct {
 // trường hỏng ở giữa để lại sản phẩm sửa dở — một nửa theo ý cũ, một nửa
 // theo ý mới, và không ai biết nửa nào.
 func (p *Product) Edit(in EditParams, now time.Time) error {
-	if p.status != StatusDraft && p.status != StatusActive {
+	if !p.IsEditable() {
 		return ErrInvalidStatus
 	}
-	published := p.status == StatusActive
+	// Hàng bị nền tảng gỡ sửa được để KHẮC PHỤC, và đi cùng đường với hàng đang
+	// bán: phải đủ điều kiện, rồi về hàng chờ duyệt.
+	published := p.status != StatusDraft
 
 	// ---- Kiểm, chưa đổi gì.
 	var name, slug string
