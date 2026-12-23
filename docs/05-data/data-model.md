@@ -347,6 +347,9 @@ CREATE RULE ledger_entry_no_delete AS ON DELETE TO ledger_entry DO INSTEAD NOTHI
 
 ## 8. Xóa mềm vs xóa cứng
 
+Quy tắc đầy đủ, vòng đời từng loại dữ liệu và những chỗ mã chưa đạt:
+[non-destructive.md](non-destructive.md).
+
 | Loại dữ liệu | Cách xóa | Lý do |
 |---|---|---|
 | Đơn hàng, bút toán, quy kết | **Không bao giờ xóa** | Nghĩa vụ lưu trữ, kiểm toán |

@@ -105,6 +105,9 @@ Yêu cầu:
       └──→ ARCHIVED
 ```
 
+Gỡ nội dung là chuyển trạng thái kèm lý do và vết kiểm toán, không phải xóa. Làm theo
+mẫu gỡ sản phẩm ở [../05-data/non-destructive.md](../05-data/non-destructive.md) mục 4.
+
 ### Công bố tài trợ — yêu cầu pháp lý
 
 ```text

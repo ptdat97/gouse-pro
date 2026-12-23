@@ -37,6 +37,7 @@ Quản trị:
     - Phê duyệt/từ chối seller, creator
     - Đình chỉ tài khoản
     - Thay đổi vai trò và quyền
+    - Duyệt, từ chối, gỡ, khôi phục sản phẩm
     - Gỡ nội dung
     - Thay đổi chính sách (hoa hồng, đổi trả)
 
@@ -82,6 +83,7 @@ Với thao tác nhạy cảm, hệ thống phải **yêu cầu người thực h
 - Điều chỉnh sổ cái
 - Đình chỉ seller/creator
 - Hoàn tiền ngoài quy trình
+- Gỡ hoặc khôi phục sản phẩm
 - Gỡ nội dung
 ```
 
@@ -250,6 +252,7 @@ Hàng tháng:
 
 ## 11. Tài liệu liên quan
 
+- [non-destructive.md](non-destructive.md) — khi nào chuyển trạng thái, khi nào được xóa
 - [consistency.md](consistency.md) — điều hòa dữ liệu
 - [../09-operations/security.md](../09-operations/security.md) — bảo vệ dữ liệu
 - [../04-modules/payment.md](../04-modules/payment.md) — sổ cái bất biến

@@ -203,6 +203,22 @@ Cả hai đều đúng?   → tài liệu thiếu ngữ cảnh; bổ sung điề
 
 ---
 
+## P18. Mặc định không phá hủy dữ liệu (Non-destructive by default)
+
+**Nguyên tắc:**
+
+- Không dùng hard delete đối với dữ liệu nghiệp vụ đã phát sinh quan hệ hoặc giao dịch.
+- Ưu tiên chuyển trạng thái (state transition) thay cho sửa đổi làm mất dữ liệu.
+- Mọi thao tác quản trị có ảnh hưởng nghiệp vụ phải có vết kiểm toán (audit trail).
+- Không xóa dữ liệu gốc khi cần điều chỉnh; dùng bút toán đảo, hoàn tiền hoặc bản ghi điều chỉnh.
+- Hard delete chỉ được phép khi dữ liệu chưa phát sinh ràng buộc nghiệp vụ, hoặc có quy trình xóa được phê duyệt, bao gồm yêu cầu xóa dữ liệu cá nhân hợp pháp.
+
+**Lý do:** Đơn hàng, đối soát và trả hàng vẫn trỏ tới sản phẩm, nhà bán, giá của nhiều tháng trước. Xóa một bản ghi là làm hỏng những thứ đang trỏ tới nó. Khi nhà bán hỏi vì sao hàng bị gỡ, câu trả lời phải nằm trong hệ thống, không nằm trong trí nhớ của nhân viên.
+
+**Áp dụng:** Xem [05-data/non-destructive.md](../05-data/non-destructive.md): vòng đời từng loại dữ liệu, mẫu gỡ và khôi phục, những chỗ mã chưa đạt. P8 là trường hợp chặt nhất của nguyên tắc này.
+
+---
+
 ## Bảng tra cứu nhanh: nguyên tắc → tài liệu chi tiết
 
 | Nguyên tắc | Chi tiết tại |
@@ -215,4 +231,5 @@ Cả hai đều đúng?   → tài liệu thiếu ngữ cảnh; bổ sung điề
 | P10 Idempotency | [05-data/idempotency.md](../05-data/idempotency.md) |
 | P11 Nhất quán | [05-data/consistency.md](../05-data/consistency.md) |
 | P13, P14 Interface thay thế được | [04-modules/recommendation.md](../04-modules/recommendation.md) |
+| P18 Không phá hủy dữ liệu | [05-data/non-destructive.md](../05-data/non-destructive.md), [05-data/audit.md](../05-data/audit.md) |
 | P17 Code là trọng tài | [ADR-0010](../adr/0010-database-layer.md) — ví dụ đã xảy ra thật |
