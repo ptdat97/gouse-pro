@@ -96,6 +96,8 @@ type ReturnWindowPort interface {
 type InventoryPort interface {
 	// ReceiveReturnedGoods đưa hàng vào trạng thái Returned — KHÔNG phải Available.
 	//
+	// IDEMPOTENT theo (SKU, yêu cầu). Gọi MỘT lần mỗi SKU với tổng số lượng.
+	//
 	// Bên cài đặt tự tra bản ghi tồn kho từ (SKU, nhà bán): việc trả hàng
 	// không cần biết kho nào giữ món đó.
 	ReceiveReturnedGoods(ctx context.Context, skuID, sellerID ids.ID, qty int, returnID ids.ID) error
@@ -166,6 +168,10 @@ type Repository interface {
 	FindByID(ctx context.Context, id ids.ID) (*domain.ReturnRequest, error)
 	FindByOrder(ctx context.Context, orderID ids.ID) ([]*domain.ReturnRequest, error)
 	FindBySeller(ctx context.Context, sellerID ids.ID, status string, limit int) ([]*domain.ReturnRequest, error)
+
+	// FindStuckReceived trả yêu cầu còn ở `RECEIVED` từ trước `before`, cũ nhất
+	// trước. `RECEIVED` chỉ tồn tại trong lúc xử lý; ở lâu nghĩa là đã hỏng.
+	FindStuckReceived(ctx context.Context, before time.Time, limit int) ([]*domain.ReturnRequest, error)
 }
 
 // Service là tầng application của module returns.
@@ -510,7 +516,7 @@ func (s *Service) Reject(
 	})
 }
 
-// ReceiveAndRefund ghi nhận hàng về kho rồi hoàn tiền.
+// ReceiveAndRefund ghi nhận hàng về kho rồi ghi khoản phải hoàn cho khách.
 //
 // # Thứ tự quan trọng
 //
@@ -520,18 +526,48 @@ func (s *Service) Reject(
 // Hàng vào trạng thái Returned, KHÔNG phải Available. Quy tắc bắt buộc của
 // docs/07-workflows/return.md mục 4: hàng hoàn tự động thành Available
 // nghĩa là bán lại hàng hỏng cho khách khác.
+//
+// # Hỏng giữa chừng thì LÀM LẠI ĐƯỢC
+//
+// Ba module, không có giao dịch chung. `RECEIVED` ghi trước tiên và là dấu
+// "đang dở": gọi lại khi đang ở đó thì chạy tiếp. Trước P3-102 lượt gọi lại bị
+// từ chối, và khách không bao giờ được hoàn.
 func (s *Service) ReceiveAndRefund(
 	ctx context.Context, id, sellerID ids.ID,
 ) (*domain.ReturnRequest, error) {
-	y, err := s.transition(ctx, id, sellerID, func(y *domain.ReturnRequest, now time.Time) error {
-		return y.GoodsReceived(now)
-	})
+	y, err := s.findOwned(ctx, id, sellerID)
 	if err != nil {
 		return nil, err
 	}
+	if y.Status() != domain.StatusReceived {
+		if err := y.GoodsReceived(s.clock.Now()); err != nil {
+			return nil, err
+		}
+		if err := s.repo.Save(ctx, y); err != nil {
+			return nil, err
+		}
+	}
+	return s.finishReceipt(ctx, y)
+}
 
+// finishReceipt chạy phần còn lại sau `RECEIVED`: nhập kho, ghi sổ, đổi trạng
+// thái. Mọi bước đều gọi lại được, nên hỏng ở đâu cũng chỉ cần chạy lại.
+func (s *Service) finishReceipt(
+	ctx context.Context, y *domain.ReturnRequest,
+) (*domain.ReturnRequest, error) {
+	// Gộp theo SKU: kho chống trùng theo (SKU, yêu cầu), nên hai dòng cùng SKU
+	// gọi riêng thì dòng thứ hai bị coi là gọi lại và mất hàng.
+	quantities := map[ids.ID]int{}
+	var skuIDs []ids.ID
 	for _, d := range y.Lines() {
-		if err := s.inventory.ReceiveReturnedGoods(ctx, d.SKUID, y.SellerID(), d.Quantity, y.ID()); err != nil {
+		if _, seen := quantities[d.SKUID]; !seen {
+			skuIDs = append(skuIDs, d.SKUID)
+		}
+		quantities[d.SKUID] += d.Quantity
+	}
+	for _, skuID := range skuIDs {
+		if err := s.inventory.ReceiveReturnedGoods(
+			ctx, skuID, y.SellerID(), quantities[skuID], y.ID()); err != nil {
 			return nil, fmt.Errorf("returns: nhập hàng hoàn về kho: %w", err)
 		}
 	}
@@ -557,25 +593,53 @@ func (s *Service) ReceiveAndRefund(
 		return nil, fmt.Errorf("returns: ghi sổ hoàn tiền: %w", err)
 	}
 
-	// ĐỌC LẠI trước lượt ghi cuối.
-	//
-	// `transition` ở trên đã ghi một lần, nên phiên bản dưới database đã tăng còn
-	// bản trong bộ nhớ thì chưa. Ghi tiếp bằng bản cũ sẽ xung đột phiên
-	// bản với chính mình.
-	//
-	// Cùng cách module fulfillment làm: mỗi lượt đổi trạng thái bắt đầu
-	// bằng một lượt đọc.
+	// ĐỌC LẠI trước lượt ghi cuối: lượt ghi `RECEIVED` đã tăng phiên bản dưới
+	// database còn bản trong bộ nhớ thì chưa.
 	after, err := s.repo.FindByID(ctx, y.ID())
 	if err != nil {
 		return nil, err
+	}
+	// Lượt khác (bấm hai lần, hay worker) vừa làm xong: kết quả như nhau.
+	if after.Status() == domain.StatusRefunded {
+		return after, nil
 	}
 	if err := after.Refunded(s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Save(ctx, after); err != nil {
-		return nil, err
+		if !errors.Is(err, domain.ErrVersionConflict) {
+			return nil, err
+		}
+		latest, findErr := s.repo.FindByID(ctx, y.ID())
+		if findErr != nil || latest.Status() != domain.StatusRefunded {
+			return nil, err
+		}
+		return latest, nil
 	}
 	return after, nil
+}
+
+// FinishStuckReceipts hoàn tất các yêu cầu kẹt ở `RECEIVED` từ trước `before`.
+//
+// Một yêu cầu hỏng KHÔNG chặn những yêu cầu sau. Lỗi gộp lại trả về để job báo
+// thất bại: khách của yêu cầu ấy đang chờ tiền.
+func (s *Service) FinishStuckReceipts(
+	ctx context.Context, before time.Time, limit int,
+) (int, error) {
+	stuck, err := s.repo.FindStuckReceived(ctx, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	finished := 0
+	var failures []error
+	for _, y := range stuck {
+		if _, err := s.finishReceipt(ctx, y); err != nil {
+			failures = append(failures, fmt.Errorf("yêu cầu %s: %w", y.ID(), err))
+			continue
+		}
+		finished++
+	}
+	return finished, errors.Join(failures...)
 }
 
 // computeCommissionReversal tính phần hoa hồng phải thu lại.
@@ -621,14 +685,9 @@ func (s *Service) transition(
 	ctx context.Context, id, sellerID ids.ID,
 	step func(*domain.ReturnRequest, time.Time) error,
 ) (*domain.ReturnRequest, error) {
-	y, err := s.repo.FindByID(ctx, id)
+	y, err := s.findOwned(ctx, id, sellerID)
 	if err != nil {
 		return nil, err
-	}
-	// KHÔNG phân biệt "không tồn tại" với "của nhà bán khác": phân biệt
-	// hai trường hợp cho phép dò mã yêu cầu của đối thủ.
-	if !sellerID.IsZero() && y.SellerID() != sellerID {
-		return nil, domain.ErrNotFound
 	}
 	if err := step(y, s.clock.Now()); err != nil {
 		return nil, err
@@ -653,6 +712,23 @@ func (s *Service) RefundsPaidAt(
 		return nil, nil
 	}
 	return s.payment.RefundsPaidAt(ctx, refunded)
+}
+
+// findOwned đọc một yêu cầu, kèm kiểm CHỦ SỞ HỮU.
+//
+// KHÔNG phân biệt "không tồn tại" với "của nhà bán khác": phân biệt hai trường
+// hợp cho phép dò mã yêu cầu của đối thủ.
+func (s *Service) findOwned(
+	ctx context.Context, id, sellerID ids.ID,
+) (*domain.ReturnRequest, error) {
+	y, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !sellerID.IsZero() && y.SellerID() != sellerID {
+		return nil, domain.ErrNotFound
+	}
+	return y, nil
 }
 
 // ListByOrder trả các yêu cầu trả hàng của một đơn.
@@ -704,12 +780,20 @@ func (s *Service) Inspection(
 		return nil, domain.ErrNoLines
 	}
 
-	y, err := s.repo.FindByID(ctx, id)
+	y, err := s.findOwned(ctx, id, sellerID)
 	if err != nil {
 		return nil, err
 	}
-	if !sellerID.IsZero() && y.SellerID() != sellerID {
-		return nil, domain.ErrNotFound
+	// Đang dở thì hoàn tất đã: kiểm định chuyển hàng RA khỏi Returned, mà hàng
+	// có thể chưa kịp vào đó.
+	if y.Status() == domain.StatusReceived {
+		if _, err := s.finishReceipt(ctx, y); err != nil {
+			return nil, err
+		}
+		// Đọc lại: bản vừa lưu còn mang số phiên bản cũ.
+		if y, err = s.findOwned(ctx, id, sellerID); err != nil {
+			return nil, err
+		}
 	}
 
 	byLine := map[ids.ID]domain.Lines{}

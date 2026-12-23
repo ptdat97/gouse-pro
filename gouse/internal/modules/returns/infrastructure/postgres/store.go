@@ -231,6 +231,15 @@ func (s *Store) FindBySeller(
 		sellerID.String(), status, limit)
 }
 
+// FindStuckReceived trả yêu cầu còn dở — xem `application.Repository`.
+func (s *Store) FindStuckReceived(
+	ctx context.Context, before time.Time, limit int,
+) ([]*domain.ReturnRequest, error) {
+	return s.read(ctx,
+		`WHERE status = 'RECEIVED' AND received_at < $1 ORDER BY received_at LIMIT $2`,
+		before, limit)
+}
+
 // requestedQuantities đếm số lượng đã xin trả theo từng dòng hàng của đơn.
 //
 // CHỈ tính các yêu cầu còn hiệu lực: bị từ chối hoặc đã hủy thì không giữ

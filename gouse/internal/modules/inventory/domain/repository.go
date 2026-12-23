@@ -94,6 +94,12 @@ type MovementRepository interface {
 
 	FindByItem(ctx context.Context, itemID ids.ID, limit int) ([]*InventoryMovement, error)
 	FindBySKU(ctx context.Context, skuID ids.ID, from, to time.Time) ([]*InventoryMovement, error)
+
+	// Exists cho biết biến động loại này của SKU đã ghi cho chứng từ ấy chưa.
+	//
+	// Theo SKU chứ không theo bản ghi tồn kho: một lượt làm lại có thể chọn
+	// kho khác, và hàng của CÙNG chứng từ vẫn chỉ về một lần.
+	Exists(ctx context.Context, skuID ids.ID, mType MovementType, referenceID ids.ID) (bool, error)
 }
 
 // UnitOfWork gom nhiều thao tác vào MỘT giao dịch.

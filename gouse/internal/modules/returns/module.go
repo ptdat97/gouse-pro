@@ -138,6 +138,15 @@ func (m *Module) Approve(ctx context.Context, returnID, sellerID string) error {
 	return translateErr(err)
 }
 
+// FinishStuckReceipts hoàn tất các yêu cầu hỏng giữa chừng lúc nhận hàng.
+//
+// `age` chừa chỗ cho lượt đang chạy ở API; chạy chồng cũng không ghi trùng.
+func (m *Module) FinishStuckReceipts(
+	ctx context.Context, age time.Duration, limit int,
+) (int, error) {
+	return m.svc.FinishStuckReceipts(ctx, time.Now().UTC().Add(-age), limit)
+}
+
 // ReceiveAndRefund là lối vào cho test tích hợp và công cụ vận hành.
 func (m *Module) ReceiveAndRefund(ctx context.Context, returnID, sellerID string) error {
 	id, err := ids.Parse(returnID, ids.PrefixReturnRequest)

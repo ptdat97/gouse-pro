@@ -111,6 +111,10 @@ Nếu lý do là văn bản tự do, không phân tích được và không ra �
 **`REFUNDED` không có nghĩa tiền đã tới tay khách.** Nó nói khoản hoàn đã ghi
 sổ; tiền đi sau, khi tài chính ghi nhận đã chuyển (`refund_paid_at`, P3-101).
 
+**`RECEIVED` là trạng thái ĐANG DỞ, không phải điểm dừng.** Nhập kho và ghi sổ
+chạy ngay sau nó; hỏng thì nhà bán bấm lại hoặc worker chạy tiếp (P3-102). Mọi
+bước sau `RECEIVED` vì thế phải gọi lại được mà không ghi trùng.
+
 ---
 
 ## 6. Quy tắc nhập lại kho — bắt buộc

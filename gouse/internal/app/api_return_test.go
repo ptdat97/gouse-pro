@@ -482,19 +482,19 @@ func TestResendingAReturnWithTheSameKeyCreatesNothingNew(t *testing.T) {
 	}
 }
 
-// holdReturnWrites chặn GHI vào return_request trong 700ms.
+// holdWrites chặn GHI vào một bảng trong 700ms.
 //
 // Dựng thời điểm nguy hiểm thay vì chờ may: khóa bảng cho phép ĐỌC mà chặn
 // GHI, nên mọi lượt đều kiểm xong rồi dừng ngay trước lúc ghi. Thả khóa là
 // chúng ghi cùng lúc. Không có bước này thì bài xanh cả khi mã hở.
-func (a *apiTest) holdReturnWrites(t *testing.T) {
+func (a *apiTest) holdWrites(t *testing.T, table string) {
 	t.Helper()
 	ctx := context.Background()
 	gate, err := a.db.Pool().Begin(ctx)
 	if err != nil {
 		t.Fatalf("mở giao dịch chặn: %v", err)
 	}
-	if _, err := gate.Exec(ctx, `LOCK TABLE return_request IN SHARE MODE`); err != nil {
+	if _, err := gate.Exec(ctx, "LOCK TABLE "+table+" IN SHARE MODE"); err != nil {
 		_ = gate.Rollback(ctx)
 		t.Fatalf("khóa bảng: %v", err)
 	}
@@ -518,7 +518,7 @@ func TestSimultaneousReturnsNeverExceedWhatWasBought(t *testing.T) {
 	a := newAPITest(t)
 	orderID, lineID := a.returnQuantityTwo(t)
 
-	a.holdReturnWrites(t)
+	a.holdWrites(t, "return_request")
 	replies := a.callInParallelWithHeader(4, http.MethodPost,
 		"/api/v1/orders/"+orderID+"/returns", map[string]any{
 			"lines": []any{map[string]any{
@@ -549,7 +549,7 @@ func TestSimultaneousReturnsNeverExceedWhatWasBought(t *testing.T) {
 func TestSimultaneousResendsShareOneReturn(t *testing.T) {
 	a := newAPITest(t)
 	orderID, lineID := a.returnQuantityTwo(t)
-	a.holdReturnWrites(t)
+	a.holdWrites(t, "return_request")
 
 	replies := a.callInParallel(4, http.MethodPost,
 		"/api/v1/orders/"+orderID+"/returns", map[string]any{

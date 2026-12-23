@@ -41,6 +41,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/product"
 	"github.com/fashion-commerce/platform/internal/modules/promotion"
 	"github.com/fashion-commerce/platform/internal/modules/recommendation"
+	"github.com/fashion-commerce/platform/internal/modules/returns"
 	"github.com/fashion-commerce/platform/internal/modules/seller"
 	"github.com/fashion-commerce/platform/internal/modules/supplychain"
 	"github.com/fashion-commerce/platform/internal/platform/config"
@@ -152,6 +153,15 @@ const (
 	// hơn nhiều), nên thứ còn lại sau mốc này gần như chắc chắn sẽ không
 	// bao giờ được trả.
 	overduePendingIntents = 30 * time.Minute
+
+	// finishStuckReturnsInterval là nhịp hoàn tất yêu cầu trả hàng hỏng giữa
+	// chừng lúc nhà bán nhận hàng. Khách đang chờ tiền, nên không để lâu.
+	finishStuckReturnsInterval = 5 * time.Minute
+
+	// finishStuckReturnsAge chừa chỗ cho lượt ĐANG chạy ở API.
+	finishStuckReturnsAge = 2 * time.Minute
+
+	finishStuckReturnsBatch = 100
 
 	// dispatchEventsInterval là nhịp phát domain event từ outbox.
 	//
@@ -475,6 +485,21 @@ func run() error {
 		return err
 	}
 
+	// returns: worker chỉ hoàn tất các yêu cầu kẹt lúc nhận hàng.
+	returnsModule, err := returns.New(returns.Config{
+		Storage:   "postgres",
+		DB:        db,
+		Order:     orderModule,
+		Payment:   paymentModule,
+		Inventory: inventoryModule,
+		Owner:     &sellerOwner{sellers: sellerModule},
+		OpsConfig: opsConfigStore,
+		Events:    eventbus.NewOutbox(db.Pool()),
+	})
+	if err != nil {
+		return err
+	}
+
 	// promotion: worker dọn phiên quá hạn, và phiên có mã giảm giá phải
 	// phân bổ được phần giảm nếu nó được hoàn tất ở đây.
 	promotionModule, err := promotion.New(promotion.Config{
@@ -647,6 +672,11 @@ func run() error {
 			name:     "tìm gói hàng mất tin vận chuyển",
 			interval: reconcileDeliveriesInterval,
 			run:      reconcileDeliveries(fulfillmentModule, log),
+		},
+		{
+			name:     "hoàn tất trả hàng hỏng giữa chừng",
+			interval: finishStuckReturnsInterval,
+			run:      finishStuckReturns(returnsModule, log),
 		},
 	}
 
@@ -958,6 +988,23 @@ func completeDelivered(m *fulfillment.Module, log *slog.Logger) func(context.Con
 		if completed > 0 {
 			log.Info("đã hoàn tất đơn quá hạn đổi trả — số dư seller chuyển Available",
 				"số_lượng", completed)
+		}
+		return nil
+	}
+}
+
+// finishStuckReturns hoàn tất yêu cầu trả hàng kẹt ở RECEIVED.
+//
+// Lỗi trả ra ngoài để job được tính là THẤT BẠI: luật cảnh báo sẵn có về job
+// không tiến triển sẽ kêu, thay vì khách phải tự gọi hỏi tiền.
+func finishStuckReturns(m *returns.Module, log *slog.Logger) func(context.Context) error {
+	return func(ctx context.Context) error {
+		finished, err := m.FinishStuckReceipts(ctx, finishStuckReturnsAge, finishStuckReturnsBatch)
+		if finished > 0 {
+			log.Warn("đã hoàn tất yêu cầu trả hàng kẹt giữa chừng", "số_lượng", finished)
+		}
+		if err != nil {
+			return fmt.Errorf("hoàn tất trả hàng kẹt: %w", err)
 		}
 		return nil
 	}

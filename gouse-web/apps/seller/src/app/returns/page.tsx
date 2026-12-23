@@ -214,20 +214,25 @@ function ReturnCard({ r, onDone }: { r: Return; onDone: () => void }) {
         </form>
       )}
 
-      {/* Đã duyệt: chỉ bấm khi hàng ĐÃ về tới nơi — đây là bước đi tiền. */}
-      {r.status === "APPROVED" && (
+      {/* Đã duyệt: chỉ bấm khi hàng ĐÃ về tới nơi — đây là bước ghi khoản
+          hoàn. RECEIVED là lượt trước hỏng giữa chừng: bấm lại để chạy tiếp. */}
+      {(r.status === "APPROVED" || r.status === "RECEIVED") && (
         <p>
           <Button disabled={busy} onClick={() => void run(() => receiveReturn(api, r.id!))}>
-            Đã nhận được hàng — hoàn tiền
+            {r.status === "APPROVED"
+              ? "Đã nhận được hàng — hoàn tiền"
+              : "Hoàn tất nhận hàng"}
           </Button>
           <span className="muted">
             {" "}
-            Bấm sau khi hàng về tới kho. Tiền đi ngay ở bước này.
+            {r.status === "APPROVED"
+              ? "Bấm sau khi hàng về tới kho. Nền tảng sẽ chuyển tiền cho khách."
+              : "Lần trước chưa xử lý xong. Bấm lại không ghi trùng."}
           </span>
         </p>
       )}
 
-      {(r.status === "RECEIVED" || r.status === "REFUNDED") && (
+      {r.status === "REFUNDED" && (
         <Inspect r={r} busy={busy} onRun={run} />
       )}
     </section>

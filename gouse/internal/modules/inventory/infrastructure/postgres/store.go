@@ -249,6 +249,19 @@ func (s *MovementStore) FindBySKU(
 	return collectMovements(rows)
 }
 
+func (s *MovementStore) Exists(
+	ctx context.Context, skuID ids.ID, mType domain.MovementType, referenceID ids.ID,
+) (bool, error) {
+	var found bool
+	if err := s.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM inventory_movement
+		 WHERE sku_id = $1 AND movement_type = $2 AND reference_id = $3)`,
+		skuID.String(), string(mType), referenceID.String()).Scan(&found); err != nil {
+		return false, fmt.Errorf("inventory: tra nhật ký theo chứng từ: %w", err)
+	}
+	return found, nil
+}
+
 func collectMovements(rows pgx.Rows) ([]*domain.InventoryMovement, error) {
 	var out []*domain.InventoryMovement
 	for rows.Next() {

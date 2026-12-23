@@ -1547,8 +1547,11 @@ return_receive:
     tags: [Seller]
     summary: Xác nhận đã nhận hàng hoàn và hoàn tiền
     description: |
-      Hàng đã về tới kho. Đây là bước ĐI TIỀN: bút toán hoàn tiền được ghi
-      ở đây, không phải lúc duyệt.
+      Hàng đã về tới kho. Khoản phải hoàn cho khách được ghi sổ ở đây, không
+      phải lúc duyệt; tiền do nền tảng chuyển sau (`refund_paid_at`).
+
+      Gọi lại được khi yêu cầu còn ở `RECEIVED` — lượt trước hỏng giữa chừng.
+      Hàng và tiền không bị ghi hai lần.
 
       Hàng về nằm ở trạng thái `Returned`, chưa bán lại được — quyết định
       đó thuộc bước kiểm định (`inspectReturn`).
@@ -1570,7 +1573,7 @@ return_receive:
       '404':
         $ref: '../components/common.yaml#/responses/NotFound'
       '409':
-        description: Yêu cầu chưa được duyệt
+        description: Yêu cầu chưa được duyệt, hoặc đã xử lý xong
 
 # Ba bước trên trả cùng một hình dạng, nên khai một lần.
 ReturnResponse:

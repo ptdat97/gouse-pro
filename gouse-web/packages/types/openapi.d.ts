@@ -2473,8 +2473,11 @@ export interface paths {
         put?: never;
         /**
          * Xác nhận đã nhận hàng hoàn và hoàn tiền
-         * @description Hàng đã về tới kho. Đây là bước ĐI TIỀN: bút toán hoàn tiền được ghi
-         *     ở đây, không phải lúc duyệt.
+         * @description Hàng đã về tới kho. Khoản phải hoàn cho khách được ghi sổ ở đây, không
+         *     phải lúc duyệt; tiền do nền tảng chuyển sau (`refund_paid_at`).
+         *
+         *     Gọi lại được khi yêu cầu còn ở `RECEIVED` — lượt trước hỏng giữa chừng.
+         *     Hàng và tiền không bị ghi hai lần.
          *
          *     Hàng về nằm ở trạng thái `Returned`, chưa bán lại được — quyết định
          *     đó thuộc bước kiểm định (`inspectReturn`).
@@ -10035,7 +10038,7 @@ export interface operations {
             200: components["responses"]["ReturnResponse"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            /** @description Yêu cầu chưa được duyệt */
+            /** @description Yêu cầu chưa được duyệt, hoặc đã xử lý xong */
             409: {
                 headers: {
                     [name: string]: unknown;

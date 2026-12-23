@@ -8688,9 +8688,30 @@ khi khách và nhà bán đều thấy ngay "Đã hoàn tiền".
 bấm thử trang quản trị với API thật · migration lùi rồi lên trên bản sao có dữ
 liệu cho lại đúng danh sách cũ · ba phép phá đều đỏ.
 
-**Còn mở:** `ReceiveAndRefund` ghi trạng thái `RECEIVED`, nhập kho và ghi sổ ở
-ba giao dịch rời. Hỏng ở giữa thì yêu cầu kẹt ở `RECEIVED`, bấm lại bị từ chối,
-và khách không được hoàn mà không ai hay.
+**Còn mở lúc đó:** nhận hàng hỏng ở giữa thì yêu cầu kẹt. Làm ở P3-102.
+
+### P3-102 — ĐÃ LÀM 23/12/2026 — nhận hàng trả lại hỏng giữa chừng thì khách mất tiền
+
+`ReceiveAndRefund` ghi trạng thái `RECEIVED`, nhập kho và ghi sổ ở các giao dịch
+rời. Hỏng ở giữa thì yêu cầu kẹt ở `RECEIVED`, bấm lại bị từ chối, và khách
+không được hoàn mà không ai hay.
+
+**Đã làm:**
+
+- Kho chống ghi trùng theo (SKU, yêu cầu trả hàng); sổ cái đã có sẵn. Gọi lại
+  khi đang ở `RECEIVED` thì chạy tiếp, không ghi thứ gì hai lần.
+- Worker quét 5 phút một lần, hoàn tất yêu cầu kẹt quá 2 phút. Cái nào vẫn hỏng
+  không chặn cái khác, và job được tính là thất bại.
+- Trang nhà bán có nút "Hoàn tất nhận hàng" khi yêu cầu còn dở, và thôi nói
+  "tiền đi ngay ở bước này" — từ P3-101 tiền do nền tảng chuyển sau.
+- Kiểm định một yêu cầu còn dở thì hoàn tất nhận hàng trước.
+
+**Kiểm chứng:** database từ chối ghi thật ở từng bước (kho, sổ, trạng thái) rồi
+bấm lại; bốn lượt chạy tiếp cùng lúc; tám phép phá đều đỏ.
+
+**Còn mở:** `Inspection` lưu kết quả trước, chuyển kho sau. Hỏng ở giữa thì hàng
+nằm lại ở `Returned` dù sổ kiểm định ghi đã xong. Nhà bán mất hàng để bán, không
+ai mất tiền.
 
 ---
 

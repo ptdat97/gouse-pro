@@ -477,9 +477,38 @@ func (s *Service) Ship(ctx context.Context, itemID ids.ID, qty int, orderID ids.
 // ReceiveReturn nhận hàng khách trả về.
 //
 // Hàng vào trạng thái Returned, KHÔNG vào Available (quy tắc 3).
+//
+// IDEMPOTENT theo (SKU, returnID): gọi lại KHÔNG cộng thêm. Bên gọi làm lại
+// bước này khi lượt trước hỏng giữa chừng, và cộng hai lần là hàng ma.
+//
+// Phép tra nằm TRONG giao dịch ghi: hai lượt cùng lúc đều thấy "chưa ghi" thì
+// lượt sau vướng khóa lạc quan, thử lại, và lần này thấy dòng nhật ký.
 func (s *Service) ReceiveReturn(ctx context.Context, itemID ids.ID, qty int, returnID ids.ID) error {
-	return s.simpleChange(ctx, itemID, qty, domain.MovementReturn, returnID, "", "",
-		func(i *domain.InventoryItem, t time.Time) error { return i.ReceiveReturn(qty, t) })
+	return s.withRetry(ctx, func(ctx context.Context, r domain.Repos) error {
+		item, err := r.Items.FindByID(ctx, itemID)
+		if err != nil {
+			return err
+		}
+		if !returnID.IsZero() {
+			done, err := r.Movements.Exists(ctx, item.SKUID(), domain.MovementReturn, returnID)
+			if err != nil {
+				return err
+			}
+			if done {
+				return nil
+			}
+		}
+		var saved *domain.InventoryItem
+		return s.mutate(ctx, r, item, mutation{
+			apply: func(i *domain.InventoryItem, t time.Time) error {
+				return i.ReceiveReturn(qty, t)
+			},
+			movement:    domain.MovementReturn,
+			quantity:    qty,
+			referenceID: returnID,
+			result:      &saved,
+		})
+	})
 }
 
 // InspectReturn xử lý kết quả kiểm định hàng hoàn.

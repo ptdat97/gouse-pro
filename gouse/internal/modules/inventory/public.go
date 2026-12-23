@@ -79,6 +79,9 @@ type API interface {
 	// Hàng vào trạng thái Returned, KHÔNG vào Available — phải qua kiểm
 	// định trước. Bán lại hàng hỏng gây thiệt hại uy tín lớn hơn nhiều so
 	// với giá trị món hàng.
+	//
+	// IDEMPOTENT theo (SKU, returnID): gọi một lần cho MỖI SKU với tổng số
+	// lượng của yêu cầu; gọi lại không cộng thêm.
 	ReceiveReturn(ctx context.Context, itemID string, quantity int, returnID string) error
 	ProcessReturnInspection(ctx context.Context, req InspectionRequest) error
 }
