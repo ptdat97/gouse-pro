@@ -8709,9 +8709,33 @@ không được hoàn mà không ai hay.
 **Kiểm chứng:** database từ chối ghi thật ở từng bước (kho, sổ, trạng thái) rồi
 bấm lại; bốn lượt chạy tiếp cùng lúc; tám phép phá đều đỏ.
 
-**Còn mở:** `Inspection` lưu kết quả trước, chuyển kho sau. Hỏng ở giữa thì hàng
-nằm lại ở `Returned` dù sổ kiểm định ghi đã xong. Nhà bán mất hàng để bán, không
-ai mất tiền.
+**Còn mở lúc đó:** kiểm định hỏng giữa chừng để hàng kẹt. Làm ở P3-103.
+
+### P3-103 — ĐÃ LÀM 23/12/2026 — kiểm định hàng trả lại: hàng nằm chết trong kho
+
+Hai lỗi, cùng một hậu quả: hàng trả lại không bao giờ bán lại được.
+
+- **Biểu mẫu kiểm định chưa từng hiện trên web.** Đặc tả quy ước `inspection`
+  rỗng là chưa kiểm, API lại trả `PENDING`, nên trang nhà bán hiểu là đã kiểm và
+  còn ghi "hỏng".
+- **Hỏng giữa chừng thì kẹt.** Kết quả lưu trước, kho chuyển sau; bấm lại bị từ
+  chối vì "đã kiểm rồi", và không gì tự tìm ra dòng ấy.
+
+**Đã làm:**
+
+- API trả rỗng cho dòng chưa kiểm, đúng đặc tả.
+- `return_line.stock_moved_at` (migration `000071`): mốc hàng đã chuyển. Kho
+  chống ghi trùng theo mã dòng trả hàng.
+- Bấm lại với CÙNG kết quả thì chạy tiếp; kết quả khác bị từ chối. Worker tự
+  hoàn tất dòng kẹt quá 2 phút, chung job với P3-102.
+- Biểu mẫu chỉ hỏi những món chưa kiểm.
+
+**Kiểm chứng:** database từ chối ghi thật ở lượt chuyển kho và lượt đánh dấu rồi
+bấm lại; bấm lại cùng lúc với worker; tám phép phá máy chủ đều đỏ; bài trình
+duyệt đi đủ duyệt → nhận → kiểm định.
+
+**Giới hạn:** dòng kiểm TRƯỚC bản này được coi là đã chuyển. Nhật ký kho cũ không
+ghi yêu cầu nào, nên không phân biệt được dòng kẹt; nếu có thì chỉnh bằng kiểm kê.
 
 ---
 

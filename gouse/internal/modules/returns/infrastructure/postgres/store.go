@@ -240,6 +240,32 @@ func (s *Store) FindStuckReceived(
 		before, limit)
 }
 
+// FindStuckInspections trả yêu cầu kiểm định dở — xem `application.Repository`.
+func (s *Store) FindStuckInspections(
+	ctx context.Context, before time.Time, limit int,
+) ([]*domain.ReturnRequest, error) {
+	return s.read(ctx, `
+		JOIN (SELECT return_request_id, min(inspected_at) AS oldest_inspection
+		        FROM return_line
+		       WHERE inspection <> 'PENDING' AND stock_moved_at IS NULL
+		         AND inspected_at < $1
+		       GROUP BY return_request_id) stuck
+		  ON stuck.return_request_id = return_request.id
+		ORDER BY oldest_inspection LIMIT $2`, before, limit)
+}
+
+// MarkStockMoved ghi mốc riêng, KHÔNG qua Save: nó không phải quyết định của
+// ai, nên không được làm lượt ghi khác trên yêu cầu ấy vướng khóa lạc quan.
+func (s *Store) MarkStockMoved(ctx context.Context, returnLineID ids.ID, at time.Time) error {
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE return_line SET stock_moved_at = $2
+		 WHERE id = $1 AND stock_moved_at IS NULL`,
+		returnLineID.String(), at); err != nil {
+		return fmt.Errorf("returns: đánh dấu hàng đã chuyển: %w", err)
+	}
+	return nil
+}
+
 // requestedQuantities đếm số lượng đã xin trả theo từng dòng hàng của đơn.
 //
 // CHỈ tính các yêu cầu còn hiệu lực: bị từ chối hoặc đã hủy thì không giữ
@@ -328,7 +354,7 @@ func (s *Store) read(
 	lrows, err := s.pool.Query(ctx, `
 		SELECT return_request_id, id, order_line_id, sku_id,
 		       quantity, line_refund, line_currency, reason_code, reason_detail,
-		       inspection, inspection_note, inspected_at
+		       inspection, inspection_note, inspected_at, stock_moved_at
 		  FROM return_line WHERE return_request_id = ANY($1)
 		 ORDER BY created_at, id`, reqIDs)
 	if err != nil {
@@ -339,11 +365,12 @@ func (s *Store) read(
 	for lrows.Next() {
 		var reqID, id, lineID, skuID, currency, reason, detail string
 		var inspection, inspectNote string
-		var inspectedAt *time.Time
+		var inspectedAt, stockMovedAt *time.Time
 		var qty int
 		var amountRaw int64
 		if err := lrows.Scan(&reqID, &id, &lineID, &skuID, &qty, &amountRaw,
-			&currency, &reason, &detail, &inspection, &inspectNote, &inspectedAt); err != nil {
+			&currency, &reason, &detail, &inspection, &inspectNote, &inspectedAt,
+			&stockMovedAt); err != nil {
 			return nil, err
 		}
 		amount, err := money.New(amountRaw, money.Currency(currency))
@@ -358,6 +385,7 @@ func (s *Store) read(
 				Inspection:     domain.InspectionOutcome(inspection),
 				InspectionNote: inspectNote,
 				InspectedAt:    deref(inspectedAt),
+				StockMovedAt:   deref(stockMovedAt),
 			})
 		}
 	}

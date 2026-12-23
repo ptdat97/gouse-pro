@@ -3,6 +3,7 @@ import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import { watchApi } from "./network-errors";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+const SELLER_URL = process.env.SELLER_URL ?? "http://localhost:3002";
 const EMAIL = process.env.SELLER_EMAIL ?? "nhaban@example.com";
 const PASSWORD = process.env.SELLER_PASSWORD ?? "mat-khau-du-dai-123";
 const GUEST_PHONE = "0900777333";
@@ -185,4 +186,49 @@ test("mất mạng rồi gửi lại thì chỉ có MỘT yêu cầu", async ({ 
   await expect(page.getByText("Chờ nhà bán duyệt")).toHaveCount(1);
   await page.reload();
   await expect(page.getByText("Chờ nhà bán duyệt")).toHaveCount(1);
+});
+
+/**
+ * Nhà bán đi hết đường: duyệt → nhận hàng → kiểm định.
+ *
+ * Biểu mẫu kiểm định từng KHÔNG BAO GIỜ hiện: máy chủ trả `PENDING`, trang hiểu
+ * là đã kiểm. Hàng trả lại nằm chết trong kho, và mọi test ở máy chủ vẫn xanh.
+ */
+test("nhà bán nhận hàng trả lại rồi ghi được kết quả kiểm định", async ({ page }) => {
+  test.setTimeout(60_000);
+  const orderNumber = await deliverOrder(page);
+  const guest = { "X-Guest-Phone": GUEST_PHONE };
+  const order = await ok("đọc đơn", await page.request.get(`${API}/api/v1/orders/${orderNumber}`, { headers: guest }));
+  const created = await ok(
+    "xin trả hàng",
+    await page.request.post(`${API}/api/v1/orders/${order.id}/returns`, {
+      headers: { ...guest, ...newKey() },
+      data: {
+        lines: order.lines.map((l: { order_line_id: string }) => ({
+          order_line_id: l.order_line_id,
+          quantity: 1,
+          reason_code: "DEFECTIVE",
+        })),
+      },
+    }),
+  );
+
+  // `deliverOrder` đã đăng nhập nhà bán: cookie phiên dùng chung với trang.
+  const failures = watchApi(page);
+  await page.goto(`${SELLER_URL}/returns`);
+
+  await expect(page.getByRole("heading", { name: "Trả hàng" })).toBeVisible({ timeout: 15_000 });
+  const card = page.locator("section.panel").filter({ hasText: created.return.id });
+  await card.getByRole("button", { name: "Duyệt" }).click();
+  await card.getByRole("button", { name: "Đã nhận được hàng — hoàn tiền" }).click();
+
+  const save = card.getByRole("button", { name: "Ghi kết quả kiểm định" });
+  await expect(save, "chưa chọn kết quả thì chưa ghi được").toBeDisabled();
+  await card.getByLabel("Hỏng", { exact: true }).check();
+  await card.getByLabel(/Hỏng thế nào/).fill("Rách vai trái");
+  await save.click();
+  await expect(card.getByText(/Đã kiểm định:.*hỏng/)).toBeVisible();
+  await expect(save).toHaveCount(0);
+
+  expect(failures.map((f) => f.description)).toEqual([]);
 });

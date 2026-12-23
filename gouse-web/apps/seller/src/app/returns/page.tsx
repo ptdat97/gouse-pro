@@ -260,12 +260,14 @@ function Inspect({
 }) {
   const { api } = useSession();
   const items = r.items ?? [];
-  const inspected = items.every((i) => i.inspection);
+  // Rỗng nghĩa là CHƯA kiểm. Chỉ hỏi những món ấy: gửi lại món đã kiểm thì
+  // máy chủ từ chối cả lượt.
+  const pending = items.filter((i) => !i.inspection);
 
   const [results, setResults] = React.useState<Record<string, boolean>>({});
   const [notes, setNotes] = React.useState<Record<string, string>>({});
 
-  if (inspected) {
+  if (pending.length === 0) {
     return (
       <p className="muted">
         Đã kiểm định:{" "}
@@ -276,13 +278,13 @@ function Inspect({
     );
   }
 
-  const allChosen = items.every((i) => results[i.order_line_id!] !== undefined);
+  const allChosen = pending.every((i) => results[i.order_line_id!] !== undefined);
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const lines: InspectLine[] = items.map((i) => ({
+        const lines: InspectLine[] = pending.map((i) => ({
           order_line_id: i.order_line_id!,
           passed: results[i.order_line_id!] === true,
           note: notes[i.order_line_id!]?.trim() || undefined,
@@ -291,7 +293,7 @@ function Inspect({
       }}
     >
       <h3>Kiểm định hàng về</h3>
-      {items.map((i) => {
+      {pending.map((i) => {
         const id = i.order_line_id!;
         return (
           <div key={id} className="line">

@@ -129,6 +129,10 @@ Bắt buộc qua kiểm định:
     Hỏng, bẩn, thiếu phụ kiện         → Damaged
 ```
 
+Kết quả kiểm định lưu trước, hàng chuyển sau, và `return_line.stock_moved_at` ghi
+lúc đã chuyển. Đã kiểm mà chưa có mốc là lượt hỏng giữa chừng: nhà bán bấm lại
+hoặc worker chạy tiếp, theo đúng kết quả đã lưu (P3-103).
+
 Vi phạm quy tắc này dẫn tới bán lại hàng hỏng cho khách khác — thiệt hại uy tín lớn hơn nhiều giá trị món hàng.
 
 ---

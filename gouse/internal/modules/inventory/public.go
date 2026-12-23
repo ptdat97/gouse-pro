@@ -171,6 +171,10 @@ type InspectionRequest struct {
 	Passed      bool
 	Reason      string
 	PerformedBy string
+
+	// ReferenceID là dòng trả hàng được kiểm. Gọi lại với cùng mã thì KHÔNG
+	// chuyển thêm; để rỗng thì mỗi lần gọi là một lần chuyển.
+	ReferenceID string
 }
 
 // ItemView là thông tin tồn kho cho module khác — CHỈ ĐỌC.

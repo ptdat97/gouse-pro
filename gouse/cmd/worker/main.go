@@ -485,7 +485,7 @@ func run() error {
 		return err
 	}
 
-	// returns: worker chỉ hoàn tất các yêu cầu kẹt lúc nhận hàng.
+	// returns: worker chỉ hoàn tất các yêu cầu kẹt giữa chừng.
 	returnsModule, err := returns.New(returns.Config{
 		Storage:   "postgres",
 		DB:        db,
@@ -993,17 +993,20 @@ func completeDelivered(m *fulfillment.Module, log *slog.Logger) func(context.Con
 	}
 }
 
-// finishStuckReturns hoàn tất yêu cầu trả hàng kẹt ở RECEIVED.
+// finishStuckReturns hoàn tất yêu cầu trả hàng kẹt lúc nhận hoặc lúc kiểm định.
 //
 // Lỗi trả ra ngoài để job được tính là THẤT BẠI: luật cảnh báo sẵn có về job
 // không tiến triển sẽ kêu, thay vì khách phải tự gọi hỏi tiền.
 func finishStuckReturns(m *returns.Module, log *slog.Logger) func(context.Context) error {
 	return func(ctx context.Context) error {
-		finished, err := m.FinishStuckReceipts(ctx, finishStuckReturnsAge, finishStuckReturnsBatch)
-		if finished > 0 {
-			log.Warn("đã hoàn tất yêu cầu trả hàng kẹt giữa chừng", "số_lượng", finished)
+		received, receiptErr := m.FinishStuckReceipts(ctx, finishStuckReturnsAge, finishStuckReturnsBatch)
+		// Chạy cả khi bước trên lỗi: hai loại kẹt không liên quan nhau.
+		inspected, inspectErr := m.FinishStuckInspections(ctx, finishStuckReturnsAge, finishStuckReturnsBatch)
+		if received > 0 || inspected > 0 {
+			log.Warn("đã hoàn tất yêu cầu trả hàng kẹt giữa chừng",
+				"nhận_hàng", received, "kiểm_định", inspected)
 		}
-		if err != nil {
+		if err := errors.Join(receiptErr, inspectErr); err != nil {
 			return fmt.Errorf("hoàn tất trả hàng kẹt: %w", err)
 		}
 		return nil

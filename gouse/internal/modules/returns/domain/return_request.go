@@ -154,6 +154,17 @@ type Lines struct {
 	InspectionNote string
 
 	InspectedAt time.Time
+
+	// StockMovedAt là lúc hàng đã rời Returned theo kết quả kiểm định.
+	//
+	// Đã kiểm mà chưa có mốc này nghĩa là lượt trước hỏng giữa chừng.
+	StockMovedAt time.Time
+}
+
+// AwaitingStockMove cho biết dòng ĐÃ kiểm mà hàng chưa chuyển trong kho.
+func (l Lines) AwaitingStockMove() bool {
+	return (l.Inspection == InspectionPassed || l.Inspection == InspectionFailed) &&
+		l.StockMovedAt.IsZero()
 }
 
 // InspectionOutcome là kết quả kiểm định một dòng hàng hoàn.

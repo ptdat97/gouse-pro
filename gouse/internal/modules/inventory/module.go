@@ -351,7 +351,7 @@ func (m *Module) ProcessReturnInspection(ctx context.Context, req InspectionRequ
 		return ErrInvalidID
 	}
 	return translateErr(m.svc.InspectReturn(
-		ctx, id, req.Quantity, req.Passed, req.Reason, ids.ID(req.PerformedBy)))
+		ctx, id, req.Quantity, req.Passed, ids.ID(req.ReferenceID), req.Reason, ids.ID(req.PerformedBy)))
 }
 
 // ---------------------------------------------------------------- Chuyển đổi

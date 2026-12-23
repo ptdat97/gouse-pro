@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
@@ -107,9 +108,9 @@ type InventoryPort interface {
 	//
 	// Đây là bước DUY NHẤT đưa hàng hoàn trở lại bán được. Không có nó,
 	// hàng nằm chết ở Returned vĩnh viễn.
-	RecordInspection(
-		ctx context.Context, skuID, sellerID ids.ID, qty int, passed bool, reason string,
-	) error
+	//
+	// IDEMPOTENT theo mã dòng trả hàng. `line` phải ĐÃ có kết quả kiểm định.
+	RecordInspection(ctx context.Context, sellerID ids.ID, line domain.Lines) error
 }
 
 // PaymentPort ghi bút toán hoàn tiền.
@@ -172,6 +173,13 @@ type Repository interface {
 	// FindStuckReceived trả yêu cầu còn ở `RECEIVED` từ trước `before`, cũ nhất
 	// trước. `RECEIVED` chỉ tồn tại trong lúc xử lý; ở lâu nghĩa là đã hỏng.
 	FindStuckReceived(ctx context.Context, before time.Time, limit int) ([]*domain.ReturnRequest, error)
+
+	// FindStuckInspections trả yêu cầu có dòng đã kiểm từ trước `before` mà
+	// hàng chưa chuyển trong kho, cũ nhất trước.
+	FindStuckInspections(ctx context.Context, before time.Time, limit int) ([]*domain.ReturnRequest, error)
+
+	// MarkStockMoved ghi mốc hàng của dòng đã chuyển. Gọi lại giữ mốc CŨ.
+	MarkStockMoved(ctx context.Context, returnLineID ids.ID, at time.Time) error
 }
 
 // Service là tầng application của module returns.
@@ -630,16 +638,10 @@ func (s *Service) FinishStuckReceipts(
 	if err != nil {
 		return 0, err
 	}
-	finished := 0
-	var failures []error
-	for _, y := range stuck {
-		if _, err := s.finishReceipt(ctx, y); err != nil {
-			failures = append(failures, fmt.Errorf("yêu cầu %s: %w", y.ID(), err))
-			continue
-		}
-		finished++
-	}
-	return finished, errors.Join(failures...)
+	return finishEach(stuck, func(y *domain.ReturnRequest) error {
+		_, err := s.finishReceipt(ctx, y)
+		return err
+	})
 }
 
 // computeCommissionReversal tính phần hoa hồng phải thu lại.
@@ -755,25 +757,12 @@ type LineInspectionOutcome struct {
 
 // Inspection ghi kết quả kiểm định và đưa hàng ra khỏi trạng thái Returned.
 //
-// # Thứ tự: LƯU TRẠNG THÁI TRƯỚC, ghi tồn kho SAU
+// # Thứ tự: LƯU KẾT QUẢ TRƯỚC, chuyển kho SAU
 //
-// Hai module, không có giao dịch chung, nên một trong hai lượt ghi có thể
-// hỏng. Hai thứ tự cho hai kiểu hỏng:
-//
-//	tồn kho trước → hỏng ở bước lưu: hàng ĐÃ chuyển, dòng vẫn PENDING,
-//	                lần thử lại chuyển TIẾP → hàng ma trong kho
-//	lưu trước     → hỏng ở bước tồn kho: dòng ghi "đã kiểm", hàng còn kẹt
-//	                ở Returned → hàng chết, nhưng KHÔNG có hàng ma
-//
-// Chọn thứ hai. Hàng chết là mất mát đếm được và sửa tay được; hàng ma là
-// bán thứ không tồn tại, và nó chỉ lộ ra khi khách đặt rồi không giao được.
-//
-// Thứ tự đầu là thứ tôi viết trước, và phép kiểm chứng bằng cách phá đã
-// lộ ra nó: bỏ ràng buộc lý do khiến lượt lưu hỏng, và tồn kho đã chuyển
-// mất rồi.
-//
-// Rủi ro còn lại: dòng "đã kiểm" mà hàng chưa chuyển thì KHÔNG có gì tự
-// phát hiện. Cần một truy vấn đối chiếu định kỳ — chưa có, ghi ở backlog.
+// Hai module, không có giao dịch chung. Chuyển kho trước mà lưu hỏng thì hàng
+// đã bán lại được trong khi dòng vẫn ghi chưa kiểm, và nhà bán có thể chọn
+// kết quả KHÁC ở lần sau. Lưu trước thì kết quả đã chốt; phần còn lại chỉ là
+// làm theo nó, và làm lại được — nhà bán bấm lại, hoặc worker chạy tiếp.
 func (s *Service) Inspection(
 	ctx context.Context, id, sellerID ids.ID, outcome []LineInspectionOutcome) (*domain.ReturnRequest, error) {
 	if len(outcome) == 0 {
@@ -802,29 +791,81 @@ func (s *Service) Inspection(
 	}
 
 	now := s.clock.Now()
+	changed := false
 	for _, result := range outcome {
-		if _, ok := byLine[result.OrderLineID]; !ok {
+		line, ok := byLine[result.OrderLineID]
+		if !ok {
 			return nil, domain.ErrNotFound
 		}
-
-		// Hàng rào chống kiểm hai lần nằm ở đây, TRƯỚC mọi lượt ghi.
+		// Bấm lại sau khi lượt trước hỏng: kết quả đã lưu, chỉ còn chuyển kho.
+		// Kết quả KHÁC thì rơi xuống dưới và bị từ chối.
+		if line.AwaitingStockMove() &&
+			result.Passed == (line.Inspection == domain.InspectionPassed) &&
+			strings.TrimSpace(result.Note) == line.InspectionNote {
+			continue
+		}
 		if err := y.RecordInspection(result.OrderLineID, result.Passed, result.Note, now); err != nil {
 			return nil, err
 		}
-
+		changed = true
 	}
 
-	// LƯU TRƯỚC: nếu bước này hỏng thì chưa có gì chuyển trong kho.
-	if err := s.repo.Save(ctx, y); err != nil {
-		return nil, err
-	}
-
-	for _, result := range outcome {
-		lines := byLine[result.OrderLineID]
-		if err := s.inventory.RecordInspection(ctx, lines.SKUID, y.SellerID(),
-			lines.Quantity, result.Passed, result.Note); err != nil {
-			return nil, fmt.Errorf("returns: ghi kết quả kiểm định vào tồn kho: %w", err)
+	if changed {
+		if err := s.repo.Save(ctx, y); err != nil {
+			return nil, err
 		}
 	}
+	if err := s.moveInspectedStock(ctx, y); err != nil {
+		return nil, err
+	}
 	return y, nil
+}
+
+// moveInspectedStock chuyển hàng ra khỏi Returned theo kết quả ĐÃ LƯU.
+//
+// Gọi lại được: kho chống trùng theo mã dòng trả hàng, nên hỏng giữa chuyển và
+// đánh dấu thì lượt sau chỉ đánh dấu.
+func (s *Service) moveInspectedStock(ctx context.Context, y *domain.ReturnRequest) error {
+	for _, line := range y.Lines() {
+		if !line.AwaitingStockMove() {
+			continue
+		}
+		if err := s.inventory.RecordInspection(ctx, y.SellerID(), line); err != nil {
+			return fmt.Errorf("returns: ghi kết quả kiểm định vào tồn kho: %w", err)
+		}
+		if err := s.repo.MarkStockMoved(ctx, line.ID, s.clock.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// FinishStuckInspections chuyển kho cho các dòng đã kiểm từ trước `before` mà
+// hàng còn nằm ở Returned. Một yêu cầu hỏng KHÔNG chặn những yêu cầu sau.
+func (s *Service) FinishStuckInspections(
+	ctx context.Context, before time.Time, limit int,
+) (int, error) {
+	stuck, err := s.repo.FindStuckInspections(ctx, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	return finishEach(stuck, func(y *domain.ReturnRequest) error {
+		return s.moveInspectedStock(ctx, y)
+	})
+}
+
+// finishEach chạy `finish` cho từng yêu cầu, gộp lỗi thay vì dừng ở lỗi đầu.
+func finishEach(
+	stuck []*domain.ReturnRequest, finish func(*domain.ReturnRequest) error,
+) (int, error) {
+	finished := 0
+	var failures []error
+	for _, y := range stuck {
+		if err := finish(y); err != nil {
+			failures = append(failures, fmt.Errorf("yêu cầu %s: %w", y.ID(), err))
+			continue
+		}
+		finished++
+	}
+	return finished, errors.Join(failures...)
 }

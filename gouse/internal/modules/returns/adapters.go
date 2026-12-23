@@ -11,6 +11,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/order"
 	"github.com/fashion-commerce/platform/internal/modules/payment"
 	"github.com/fashion-commerce/platform/internal/modules/returns/application"
+	"github.com/fashion-commerce/platform/internal/modules/returns/domain"
 )
 
 // Các adapter nối cổng ra của tầng application với API công khai của module
@@ -172,15 +173,17 @@ func (a *inventoryAdapter) findRecord(
 
 // RecordInspection chuyển hàng hoàn sang Available hoặc Damaged.
 func (a *inventoryAdapter) RecordInspection(
-	ctx context.Context, skuID, sellerID ids.ID, qty int, passed bool, reason string,
+	ctx context.Context, sellerID ids.ID, line domain.Lines,
 ) error {
-	item, err := a.findRecord(ctx, skuID, sellerID)
+	item, err := a.findRecord(ctx, line.SKUID, sellerID)
 	if err != nil {
 		return err
 	}
 	return a.api.ProcessReturnInspection(ctx, inventory.InspectionRequest{
-		ItemID: item.ID, Quantity: qty, Passed: passed,
-		Reason: reason, PerformedBy: "returns",
+		ItemID: item.ID, Quantity: line.Quantity,
+		Passed: line.Inspection == domain.InspectionPassed,
+		Reason: line.InspectionNote, PerformedBy: "returns",
+		ReferenceID: line.ID.String(),
 	})
 }
 

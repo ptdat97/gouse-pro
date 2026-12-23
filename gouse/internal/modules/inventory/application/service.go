@@ -478,51 +478,26 @@ func (s *Service) Ship(ctx context.Context, itemID ids.ID, qty int, orderID ids.
 //
 // Hàng vào trạng thái Returned, KHÔNG vào Available (quy tắc 3).
 //
-// IDEMPOTENT theo (SKU, returnID): gọi lại KHÔNG cộng thêm. Bên gọi làm lại
-// bước này khi lượt trước hỏng giữa chừng, và cộng hai lần là hàng ma.
-//
-// Phép tra nằm TRONG giao dịch ghi: hai lượt cùng lúc đều thấy "chưa ghi" thì
-// lượt sau vướng khóa lạc quan, thử lại, và lần này thấy dòng nhật ký.
+// IDEMPOTENT theo (SKU, returnID) — xem changeOnce.
 func (s *Service) ReceiveReturn(ctx context.Context, itemID ids.ID, qty int, returnID ids.ID) error {
-	return s.withRetry(ctx, func(ctx context.Context, r domain.Repos) error {
-		item, err := r.Items.FindByID(ctx, itemID)
-		if err != nil {
-			return err
-		}
-		if !returnID.IsZero() {
-			done, err := r.Movements.Exists(ctx, item.SKUID(), domain.MovementReturn, returnID)
-			if err != nil {
-				return err
-			}
-			if done {
-				return nil
-			}
-		}
-		var saved *domain.InventoryItem
-		return s.mutate(ctx, r, item, mutation{
-			apply: func(i *domain.InventoryItem, t time.Time) error {
-				return i.ReceiveReturn(qty, t)
-			},
-			movement:    domain.MovementReturn,
-			quantity:    qty,
-			referenceID: returnID,
-			result:      &saved,
-		})
-	})
+	return s.changeOnce(ctx, itemID, qty, domain.MovementReturn, returnID, "", "",
+		func(i *domain.InventoryItem, t time.Time) error { return i.ReceiveReturn(qty, t) })
 }
 
 // InspectReturn xử lý kết quả kiểm định hàng hoàn.
 //
 // passed = true  → Returned → Available (bán lại được)
 // passed = false → Returned → Damaged (không bán được)
+//
+// IDEMPOTENT theo (SKU, refID) — xem changeOnce.
 func (s *Service) InspectReturn(
-	ctx context.Context, itemID ids.ID, qty int, passed bool, reason string, by ids.ID,
+	ctx context.Context, itemID ids.ID, qty int, passed bool, refID ids.ID, reason string, by ids.ID,
 ) error {
 	if passed {
-		return s.simpleChange(ctx, itemID, qty, domain.MovementInspectPass, "", reason, by,
+		return s.changeOnce(ctx, itemID, qty, domain.MovementInspectPass, refID, reason, by,
 			func(i *domain.InventoryItem, t time.Time) error { return i.InspectionPassed(qty, t) })
 	}
-	return s.simpleChange(ctx, itemID, qty, domain.MovementInspectFail, "", reason, by,
+	return s.changeOnce(ctx, itemID, qty, domain.MovementInspectFail, refID, reason, by,
 		func(i *domain.InventoryItem, t time.Time) error { return i.InspectionFailed(qty, t) })
 }
 
@@ -1071,4 +1046,43 @@ func (s *Service) findOwnedItemIn(
 		}
 	}
 	return nil, domain.ErrNotFound
+}
+
+// changeOnce như simpleChange, nhưng gọi lại với cùng chứng từ thì KHÔNG làm gì.
+//
+// Bên gọi làm lại bước này khi lượt trước hỏng giữa chừng, và ghi hai lần là
+// hàng ma. Chứng từ rỗng thì không chống trùng được.
+//
+// Phép tra nằm TRONG giao dịch ghi: hai lượt cùng lúc đều thấy "chưa ghi" thì
+// lượt sau vướng khóa lạc quan, thử lại, và lần này thấy dòng nhật ký.
+func (s *Service) changeOnce(
+	ctx context.Context, itemID ids.ID, qty int,
+	mType domain.MovementType, refID ids.ID, reason string, by ids.ID,
+	apply func(*domain.InventoryItem, time.Time) error,
+) error {
+	return s.withRetry(ctx, func(ctx context.Context, r domain.Repos) error {
+		item, err := r.Items.FindByID(ctx, itemID)
+		if err != nil {
+			return err
+		}
+		if !refID.IsZero() {
+			done, err := r.Movements.Exists(ctx, item.SKUID(), mType, refID)
+			if err != nil {
+				return err
+			}
+			if done {
+				return nil
+			}
+		}
+		var saved *domain.InventoryItem
+		return s.mutate(ctx, r, item, mutation{
+			apply:       apply,
+			movement:    mType,
+			quantity:    qty,
+			referenceID: refID,
+			reason:      reason,
+			performedBy: by,
+			result:      &saved,
+		})
+	})
 }

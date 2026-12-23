@@ -322,7 +322,7 @@ type returnLineJSON struct {
 	ReasonDetail string    `json:"reason_detail,omitempty"`
 	Refund       moneyJSON `json:"refund"`
 
-	// Inspection: PENDING, PASSED, FAILED.
+	// Inspection: PASSED, FAILED, hoặc RỖNG khi chưa kiểm — xem inspectionJSON.
 	Inspection     string `json:"inspection"`
 	InspectionNote string `json:"inspection_note,omitempty"`
 }
@@ -382,7 +382,7 @@ func toJSON(y *domain.ReturnRequest) returnJSON {
 			OrderLineID: d.OrderLineID.String(), SKUID: d.SKUID.String(),
 			Quantity:   d.Quantity,
 			ReasonCode: string(d.ReasonCode), ReasonDetail: d.Detail,
-			Inspection: string(d.Inspection), InspectionNote: d.InspectionNote,
+			Inspection: inspectionJSON(d.Inspection), InspectionNote: d.InspectionNote,
 			Refund: moneyJSON{
 				Amount:   d.RefundAmount.Amount(),
 				Currency: string(d.RefundAmount.Currency()),
@@ -390,6 +390,17 @@ func toJSON(y *domain.ReturnRequest) returnJSON {
 		})
 	}
 	return out
+}
+
+// inspectionJSON đổi kết quả kiểm định sang giá trị trong đặc tả.
+//
+// Đặc tả quy ước RỖNG là chưa kiểm. Trước P3-103 chỗ này trả thẳng `PENDING`,
+// nên trang nhà bán tưởng đã kiểm và không bao giờ hiện biểu mẫu kiểm định.
+func inspectionJSON(o domain.InspectionOutcome) string {
+	if o == domain.InspectionPending {
+		return ""
+	}
+	return string(o)
 }
 
 // translate chuyển lỗi nội bộ thành lỗi HTTP.

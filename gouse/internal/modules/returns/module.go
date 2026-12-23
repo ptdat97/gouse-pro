@@ -147,6 +147,13 @@ func (m *Module) FinishStuckReceipts(
 	return m.svc.FinishStuckReceipts(ctx, time.Now().UTC().Add(-age), limit)
 }
 
+// FinishStuckInspections chuyển kho cho các lượt kiểm định hỏng giữa chừng.
+func (m *Module) FinishStuckInspections(
+	ctx context.Context, age time.Duration, limit int,
+) (int, error) {
+	return m.svc.FinishStuckInspections(ctx, time.Now().UTC().Add(-age), limit)
+}
+
 // ReceiveAndRefund là lối vào cho test tích hợp và công cụ vận hành.
 func (m *Module) ReceiveAndRefund(ctx context.Context, returnID, sellerID string) error {
 	id, err := ids.Parse(returnID, ids.PrefixReturnRequest)
