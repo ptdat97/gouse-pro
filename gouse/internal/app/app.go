@@ -881,6 +881,7 @@ func RegisterRoutes(
 		// Liệt kê đường dẫn ở đây, cùng cách `registerShoppingRoutes` làm:
 		// mux con phải được gắn theo từng tuyến, không gắn được cả khối.
 		mux.Handle("GET /api/v1/products", h)
+		mux.Handle("GET /api/v1/products/sizes", h)
 		mux.Handle("GET /api/v1/products/{product_id}", h)
 		mux.Handle("GET /api/v1/search", h)
 	}

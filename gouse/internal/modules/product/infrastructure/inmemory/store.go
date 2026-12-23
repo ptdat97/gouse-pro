@@ -10,6 +10,7 @@ package inmemory
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -276,6 +277,35 @@ func (s *ProductStore) List(_ context.Context, f domain.Filter) ([]*domain.Produ
 	return paginate(out, f), nil
 }
 
+// ListSizes khớp bản PostgreSQL: cùng điều kiện biến thể với bộ lọc size.
+func (s *ProductStore) ListSizes(_ context.Context, categoryIDs []ids.ID) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	bySize := map[string]string{}
+	for _, p := range s.byID {
+		if !matches(p, domain.Filter{OnlyVisible: true, CategoryIDs: categoryIDs}) {
+			continue
+		}
+		for _, v := range p.Variants {
+			size := v.Attributes()[domain.AttrSize]
+			if v.Status() == domain.StatusArchived || size == "" {
+				continue
+			}
+			key := strings.ToLower(size)
+			if shown, ok := bySize[key]; !ok || size < shown {
+				bySize[key] = size
+			}
+		}
+	}
+
+	out := make([]string, 0, len(bySize))
+	for _, size := range bySize {
+		out = append(out, size)
+	}
+	return out, nil
+}
+
 // matches áp dụng bộ lọc.
 //
 // LƯU Ý BẢO MẬT: lọc theo SellerID nằm ở ĐÂY, trong "truy vấn", không ở
@@ -291,7 +321,10 @@ func matches(p domain.RestoreProductParams, f domain.Filter) bool {
 	if !f.BrandID.IsZero() && p.BrandID != f.BrandID {
 		return false
 	}
-	if !f.CategoryID.IsZero() && p.CategoryID != f.CategoryID {
+	if len(f.CategoryIDs) > 0 && !slices.Contains(f.CategoryIDs, p.CategoryID) {
+		return false
+	}
+	if !f.AfterID.IsZero() && p.ID <= f.AfterID {
 		return false
 	}
 	if !f.CollectionID.IsZero() && p.CollectionID != f.CollectionID {

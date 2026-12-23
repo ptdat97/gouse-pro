@@ -164,5 +164,15 @@ type productSummary struct {
 
 // productListResponse là danh sách sản phẩm.
 type productListResponse struct {
-	Data []productSummary `json:"data"`
+	Data       []productSummary `json:"data"`
+	Pagination paginationJSON   `json:"pagination"`
+}
+
+type paginationJSON struct {
+	NextCursor *string `json:"next_cursor"`
+	HasMore    bool    `json:"has_more"`
+}
+
+type sizeListResponse struct {
+	Data []string `json:"data"`
 }

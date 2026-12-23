@@ -30,7 +30,8 @@ import { watchApi } from "./network-errors";
 
 type Page = import("@playwright/test").Page;
 
-const isCatalogRequest = (u: string) => u.includes("/api/v1/products") && !u.includes("ids=");
+const isCatalogRequest = (u: string) =>
+  new URL(u).pathname === "/api/v1/products" && !u.includes("ids=");
 
 /**
  * Chạy `action` rồi chờ ĐÚNG lượt gọi danh mục mà nó gây ra.
@@ -62,6 +63,12 @@ async function actAndWaitForCatalog(page: Page, action: () => Promise<void>) {
     name: await page.locator(".card__name").allTextContents(),
     colorParam: new URL(res.url()).searchParams.get("color"),
   };
+}
+
+async function catalogFitsOnePage(page: Page): Promise<boolean> {
+  const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+  const res = await page.request.get(`${api}/api/v1/products?limit=24`);
+  return !((await res.json()) as { pagination: { has_more: boolean } }).pagination.has_more;
 }
 
 async function openCatalog(page: Page, path: string) {
@@ -128,7 +135,11 @@ test("lọc màu THU HẸP danh mục, và trạng thái sống qua tải lại"
 
   // Kết quả lọc phải là TẬP CON, không phải một danh sách khác: lọc chỉ
   // được BỚT đi, không được mang về thứ danh mục đầy đủ không có.
-  for (const t of filtered!) expect(allNames).toContain(t);
+  //
+  // Chỉ so được khi danh mục đầy đủ nằm gọn trong MỘT trang.
+  if (await catalogFitsOnePage(page)) {
+    for (const t of filtered!) expect(allNames).toContain(t);
+  }
 
   await expect(
     page.getByRole("button", { name: colorName }),
@@ -152,13 +163,13 @@ test("màu không có hàng nói ĐÚNG lý do, không nói cửa hàng trống"
   await page.goto("/?color=PURPLE,ORANGE,YELLOW,SILVER");
   await expect(page.getByRole("heading", { name: "Sản phẩm" })).toBeVisible();
 
-  const emptyNotice = page.getByText("Không có sản phẩm nào màu");
+  const emptyNotice = page.getByText("Không có sản phẩm nào khớp với lựa chọn");
   const inStock = page.locator(".card__name").first();
 
   // Một trong hai phải đúng: hoặc có hàng, hoặc thông báo nói rõ vì sao.
   await expect(emptyNotice.or(inStock)).toBeVisible({ timeout: 15_000 });
   if (await emptyNotice.isVisible()) {
-    await expect(page.getByRole("button", { name: "Bỏ lọc màu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Bỏ tất cả bộ lọc" })).toBeVisible();
     await expect(page.getByText("Chưa có sản phẩm nào được đăng bán")).toHaveCount(0);
   }
 });

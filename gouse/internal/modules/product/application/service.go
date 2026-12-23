@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +62,10 @@ type CatalogPort interface {
 	// ấy không bao giờ hiện dưới danh mục nào ở cửa hàng. Không có khóa
 	// ngoại để chặn, vì danh mục thuộc module khác (quy tắc R2).
 	CategoryExists(ctx context.Context, categoryID ids.ID) (bool, error)
+
+	// CategoryDescendants lấy mọi danh mục con cháu, KHÔNG gồm chính nó.
+	// Danh mục không tồn tại thì trả rỗng, không phải lỗi.
+	CategoryDescendants(ctx context.Context, categoryID ids.ID) ([]ids.ID, error)
 
 	// SizeChartExistsFor kiểm tra có bảng size cho (thương hiệu, loại sản
 	// phẩm) không.
@@ -576,39 +581,97 @@ func (s *Service) ListProducts(ctx context.Context, f domain.Filter) ([]*domain.
 // hàng, và không tạo ngược được nếu hôm nay không ghi.
 //
 // Chỉ trả sản phẩm ACTIVE: hàng chưa duyệt không được lộ qua tìm kiếm.
-func (s *Service) Search(
-	ctx context.Context, query string, limit, offset int,
-) ([]*domain.Product, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return nil, nil
+//
+// # Chỉ ghi khi câu hỏi là câu hỏi MỚI
+//
+// Trang sau không phải nhu cầu mới. Và tìm "áo" rồi lọc size XS ra rỗng không có
+// nghĩa là sàn không có áo — ghi nó thành SEARCH_NO_RESULT là ghi sai.
+func (s *Service) Search(ctx context.Context, f domain.Filter) (ProductPage, error) {
+	f.Query = strings.TrimSpace(f.Query)
+	if f.Query == "" {
+		return ProductPage{}, nil
 	}
 
-	found, err := s.products.List(ctx, domain.Filter{
-		Query:       query,
-		OnlyVisible: true,
-		Limit:       limit,
-		Offset:      offset,
-	})
+	page, err := s.Browse(ctx, f)
 	if err != nil {
-		return nil, err
+		return ProductPage{}, err
 	}
 
 	// Ghi tín hiệu SAU khi có kết quả, và KHÔNG chặn nếu ghi hỏng: khách
 	// đang đợi kết quả tìm kiếm, không đợi hệ thống ghi số liệu.
-	//
-	// `offset == 0`: chỉ trang ĐẦU. Khách lật sang trang hai không phải
-	// một nhu cầu mới, và đếm mỗi trang một lượt sẽ thổi phồng đúng những
-	// từ khóa ra nhiều kết quả nhất.
-	if s.searchSignals != nil && offset == 0 {
-		if len(found) == 0 {
-			_ = s.searchSignals.PublishSearchNoResult(ctx, query)
+	if s.searchSignals != nil && f.AfterID.IsZero() && !f.Narrowed() {
+		if len(page.Products) == 0 {
+			_ = s.searchSignals.PublishSearchNoResult(ctx, f.Query)
 		} else {
-			_ = s.searchSignals.PublishSearchPerformed(ctx, query, len(found))
+			_ = s.searchSignals.PublishSearchPerformed(ctx, f.Query, len(page.Products))
 		}
 	}
+	return page, nil
+}
 
-	return found, nil
+// ProductPage là một trang sản phẩm. NextAfter rỗng nghĩa là đã hết.
+type ProductPage struct {
+	Products  []*domain.Product
+	NextAfter ids.ID
+}
+
+// Browse lấy MỘT TRANG sản phẩm khách xem được, gồm cả hàng ở danh mục con.
+//
+// f.Limit phải dương. Đọc dư một dòng để biết còn trang sau hay không, thay vì
+// trả về một nút "Xem thêm" dẫn tới trang trống.
+func (s *Service) Browse(ctx context.Context, f domain.Filter) (ProductPage, error) {
+	if f.Limit <= 0 {
+		return ProductPage{}, errors.New("product: phân trang cần limit dương")
+	}
+	categoryIDs, err := s.withDescendants(ctx, f.CategoryIDs)
+	if err != nil {
+		return ProductPage{}, err
+	}
+
+	limit := f.Limit
+	f.OnlyVisible = true
+	f.CategoryIDs = categoryIDs
+	f.Limit = limit + 1
+
+	list, err := s.products.List(ctx, f)
+	if err != nil {
+		return ProductPage{}, err
+	}
+	if len(list) <= limit {
+		return ProductPage{Products: list}, nil
+	}
+	return ProductPage{Products: list[:limit], NextAfter: list[limit-1].ID()}, nil
+}
+
+// ListSizes lấy các size khách lọc được, xếp theo cách người mua đọc.
+func (s *Service) ListSizes(ctx context.Context, categoryID ids.ID) ([]string, error) {
+	var categoryIDs []ids.ID
+	if !categoryID.IsZero() {
+		var err error
+		if categoryIDs, err = s.withDescendants(ctx, []ids.ID{categoryID}); err != nil {
+			return nil, err
+		}
+	}
+	sizes, err := s.products.ListSizes(ctx, categoryIDs)
+	if err != nil {
+		return nil, err
+	}
+	domain.SortSizes(sizes)
+	return sizes, nil
+}
+
+// withDescendants thêm danh mục con cháu. Luôn GIỮ các mã gốc: trả về rỗng cho
+// một danh mục lạ sẽ thành "không lọc", và khách thấy toàn bộ cửa hàng.
+func (s *Service) withDescendants(ctx context.Context, roots []ids.ID) ([]ids.ID, error) {
+	out := slices.Clone(roots)
+	for _, id := range roots {
+		descendants, err := s.catalog.CategoryDescendants(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, descendants...)
+	}
+	return out, nil
 }
 
 // ListVisibleByCollection lấy sản phẩm HIỂN THỊ ĐƯỢC của một bộ sưu tập.

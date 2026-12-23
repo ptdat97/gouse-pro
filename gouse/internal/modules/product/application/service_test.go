@@ -34,6 +34,7 @@ type fakeCatalog struct {
 	sellCallCount int
 
 	categoryMissing bool
+	descendants     map[ids.ID][]ids.ID
 
 	chart         *application.SizeChartInfo
 	chartErr      error
@@ -55,6 +56,10 @@ func (f *fakeCatalog) CanSellerSellBrand(context.Context, ids.ID, ids.ID) (bool,
 // thứ chúng đo.
 func (f *fakeCatalog) CategoryExists(context.Context, ids.ID) (bool, error) {
 	return !f.categoryMissing, nil
+}
+
+func (f *fakeCatalog) CategoryDescendants(_ context.Context, id ids.ID) ([]ids.ID, error) {
+	return f.descendants[id], nil
 }
 
 func (f *fakeCatalog) SizeChartExistsFor(context.Context, ids.ID, string) (ids.ID, bool, error) {
@@ -538,12 +543,12 @@ func TestSearchWithNoResultsWritesASignal(t *testing.T) {
 	svc := newServiceWithSignals(t, newCatalogOK(), sig)
 	ctx := context.Background()
 
-	found, err := svc.Search(ctx, "áo khoác dạ oversize", 20, 0)
+	found, err := svc.Search(ctx, domain.Filter{Query: "áo khoác dạ oversize", Limit: 20})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if len(found) != 0 {
-		t.Fatalf("kho rỗng phải trả 0 kết quả, nhận %d", len(found))
+	if len(found.Products) != 0 {
+		t.Fatalf("kho rỗng phải trả 0 kết quả, nhận %d", len(found.Products))
 	}
 
 	if len(sig.queries) != 1 {
@@ -561,7 +566,7 @@ func TestFailedSignalWriteDoesNotBreakSearch(t *testing.T) {
 	sig := &fakeSearchSignals{err: errors.New("outbox hỏng")}
 	svc := newServiceWithSignals(t, newCatalogOK(), sig)
 
-	if _, err := svc.Search(context.Background(), "không có gì", 20, 0); err != nil {
+	if _, err := svc.Search(context.Background(), domain.Filter{Query: "không có gì", Limit: 20}); err != nil {
 		t.Errorf("ghi tín hiệu hỏng KHÔNG được trả lỗi cho khách: %v", err)
 	}
 }
@@ -583,11 +588,11 @@ func TestResultsFoundWritesNoSignal(t *testing.T) {
 		t.Fatalf("Approve: %v", err)
 	}
 
-	found, err := svc.Search(ctx, "linen", 20, 0)
+	found, err := svc.Search(ctx, domain.Filter{Query: "linen", Limit: 20})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if len(found) == 0 {
+	if len(found.Products) == 0 {
 		t.Fatal("phải tìm thấy sản phẩm theo từ khóa trong tên")
 	}
 	if len(sig.queries) != 0 {
@@ -604,12 +609,12 @@ func TestSearchHidesUnapprovedProducts(t *testing.T) {
 	// Tạo nhưng KHÔNG duyệt.
 	createEligibleProduct(t, svc)
 
-	found, err := svc.Search(ctx, "linen", 20, 0)
+	found, err := svc.Search(ctx, domain.Filter{Query: "linen", Limit: 20})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if len(found) != 0 {
-		t.Errorf("sản phẩm chưa duyệt KHÔNG được lộ qua tìm kiếm, nhận %d", len(found))
+	if len(found.Products) != 0 {
+		t.Errorf("sản phẩm chưa duyệt KHÔNG được lộ qua tìm kiếm, nhận %d", len(found.Products))
 	}
 
 	// Và vì khách không thấy gì, đây VẪN là nhu cầu không được đáp ứng.
@@ -692,11 +697,11 @@ func TestASuccessfulSearchIsAlsoADemandSignal(t *testing.T) {
 		t.Fatalf("Approve: %v", err)
 	}
 
-	found, err := svc.Search(ctx, "áo sơ mi", 20, 0)
+	found, err := svc.Search(ctx, domain.Filter{Query: "áo sơ mi", Limit: 20})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if len(found) == 0 {
+	if len(found.Products) == 0 {
 		t.Fatal("tìm không ra sản phẩm vừa đăng")
 	}
 
@@ -711,8 +716,8 @@ func TestASuccessfulSearchIsAlsoADemandSignal(t *testing.T) {
 	if sig.withResults[0] != "áo sơ mi" {
 		t.Errorf("từ khóa bị đổi: %q", sig.withResults[0])
 	}
-	if sig.resultCount[0] != len(found) {
-		t.Errorf("số kết quả ghi %d, thực tế %d", sig.resultCount[0], len(found))
+	if sig.resultCount[0] != len(found.Products) {
+		t.Errorf("số kết quả ghi %d, thực tế %d", sig.resultCount[0], len(found.Products))
 	}
 }
 
@@ -727,12 +732,29 @@ func TestPagingIsNotANewDemandSignal(t *testing.T) {
 	svc := newServiceWithSignals(t, newCatalogOK(), sig)
 	ctx := context.Background()
 
-	if _, err := svc.Search(ctx, "áo khoác", 20, 20); err != nil {
+	if _, err := svc.Search(ctx, domain.Filter{
+		Query: "áo khoác", Limit: 20, AfterID: ids.MustNew(ids.PrefixProduct),
+	}); err != nil {
 		t.Fatalf("Search: %v", err)
 	}
 
 	if len(sig.queries)+len(sig.withResults) != 0 {
 		t.Errorf("trang thứ hai cũng ghi tín hiệu: khong_ra=%v co_ra=%v",
 			sig.queries, sig.withResults)
+	}
+}
+
+// Tìm "áo" rồi lọc tiếp ra rỗng không có nghĩa là sàn không có áo.
+func TestNarrowedSearchIsNotADemandSignal(t *testing.T) {
+	sig := &fakeSearchSignals{}
+	svc := newServiceWithSignals(t, newCatalogOK(), sig)
+
+	if _, err := svc.Search(context.Background(), domain.Filter{
+		Query: "áo khoác", Limit: 20, Sizes: []string{"XS"},
+	}); err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(sig.queries)+len(sig.withResults) != 0 {
+		t.Errorf("tìm kèm bộ lọc vẫn ghi tín hiệu: %v %v", sig.queries, sig.withResults)
 	}
 }

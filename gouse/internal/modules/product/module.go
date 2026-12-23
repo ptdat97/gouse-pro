@@ -168,6 +168,28 @@ func (a *catalogAdapter) CategoryExists(ctx context.Context, categoryID ids.ID) 
 	return true, nil
 }
 
+func (a *catalogAdapter) CategoryDescendants(
+	ctx context.Context, categoryID ids.ID,
+) ([]ids.ID, error) {
+	tree, err := a.api.GetCategoryTree(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []ids.ID
+	var walk func(nodes []catalog.CategoryView, inside bool)
+	walk = func(nodes []catalog.CategoryView, inside bool) {
+		for _, n := range nodes {
+			if inside {
+				out = append(out, ids.ID(n.ID))
+			}
+			walk(n.Children, inside || n.ID == categoryID.String())
+		}
+	}
+	walk(tree, false)
+	return out, nil
+}
+
 func (a *catalogAdapter) CanSellerSellBrand(
 	ctx context.Context, brandID, sellerID ids.ID,
 ) (bool, string, error) {

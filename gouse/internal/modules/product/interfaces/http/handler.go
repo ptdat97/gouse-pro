@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
@@ -68,6 +67,7 @@ func NewHandlerWithSizeSuggestion(
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/products/{product_id}", http.HandlerFunc(h.getProduct))
 	mux.Handle("GET /api/v1/products", http.HandlerFunc(h.listProducts))
+	mux.Handle("GET /api/v1/products/sizes", http.HandlerFunc(h.listSizes))
 	mux.Handle("GET /api/v1/search", http.HandlerFunc(h.search))
 }
 
@@ -77,7 +77,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 // module chưa tồn tại (creator và content là Phase 2). Trả mảng rỗng cho
 // chúng sẽ là nói dối rằng đã tìm và không thấy gì.
 type searchResponse struct {
-	Products []productSummary `json:"products"`
+	Products   []productSummary `json:"products"`
+	Pagination paginationJSON   `json:"pagination"`
 }
 
 // search phục vụ GET /api/v1/search (operationId: search).
@@ -97,29 +98,23 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := 20
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			h.fail(w, r, apierror.New(apierror.CodeValidationFailed,
-				"limit phải là số nguyên từ 1 đến 100"))
-			return
-		}
-		limit = n
+	f, err := browseFilter(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
 	}
+	f.Query = query
 
-	found, err := h.svc.Search(r.Context(), query, limit, 0)
+	page, err := h.svc.Search(r.Context(), f)
 	if err != nil {
 		h.fail(w, r, apierror.From(err))
 		return
 	}
 
-	out := make([]productSummary, 0, len(found))
-	for _, p := range found {
-		out = append(out, toProductSummary(p))
-	}
-
-	h.ok(w, r, searchResponse{Products: out})
+	h.ok(w, r, searchResponse{
+		Products:   toProductSummaries(page.Products),
+		Pagination: toPagination(page),
+	})
 }
 
 // getProduct phục vụ GET /api/v1/products/{product_id} (operationId: getProduct).
@@ -189,62 +184,38 @@ func (h *Handler) listProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f := domain.Filter{OnlyVisible: true, Limit: 50}
-
-	if raw := q.Get("brand_id"); raw != "" {
-		id, err := ids.Parse(raw, ids.PrefixBrand)
-		if err != nil {
-			h.fail(w, r, apierror.New(apierror.CodeValidationFailed,
-				"brand_id không đúng định dạng"))
-			return
-		}
-		f.BrandID = id
+	f, err := browseFilter(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
 	}
-	if raw := q.Get("category_id"); raw != "" {
-		id, err := ids.Parse(raw, ids.PrefixCategory)
-		if err != nil {
-			h.fail(w, r, apierror.New(apierror.CodeValidationFailed,
-				"category_id không đúng định dạng"))
-			return
-		}
-		f.CategoryID = id
-	}
-	if raw := q.Get("collection_id"); raw != "" {
-		id, err := ids.Parse(raw, ids.PrefixCollection)
-		if err != nil {
-			h.fail(w, r, apierror.New(apierror.CodeValidationFailed,
-				"collection_id không đúng định dạng"))
-			return
-		}
-		f.CollectionID = id
-	}
-
-	// Bộ lọc theo THUỘC TÍNH biến thể và theo sản phẩm.
-	//
-	// Đây là cách người ta mua quần áo: lọc size mình mặc vừa và màu mình
-	// thích, rồi mới nhìn. Danh mục không có hai bộ lọc này bắt khách mở
-	// từng sản phẩm để biết có mua được không.
-	f.Sizes = splitList(q.Get("size"))
-	f.ColorFamilies = splitList(q.Get("color"))
-
-	if raw := strings.TrimSpace(q.Get("gender_target")); raw != "" {
-		f.Gender = domain.GenderTarget(strings.ToUpper(raw))
-	}
-	if raw := strings.TrimSpace(q.Get("product_type")); raw != "" {
-		f.ProductType = domain.ProductType(strings.ToUpper(raw))
-	}
-
-	list, err := h.svc.ListProducts(r.Context(), f)
+	page, err := h.svc.Browse(r.Context(), f)
 	if err != nil {
 		h.fail(w, r, apierror.From(err))
 		return
 	}
+	h.ok(w, r, productListResponse{
+		Data:       toProductSummaries(page.Products),
+		Pagination: toPagination(page),
+	})
+}
 
-	out := make([]productSummary, 0, len(list))
-	for _, p := range list {
-		out = append(out, toProductSummary(p))
+// listSizes phục vụ GET /api/v1/products/sizes (operationId: listProductSizes).
+func (h *Handler) listSizes(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := optionalID(r, "category_id", ids.PrefixCategory)
+	if err != nil {
+		h.fail(w, r, err)
+		return
 	}
-	h.ok(w, r, productListResponse{Data: out})
+	sizes, err := h.svc.ListSizes(r.Context(), categoryID)
+	if err != nil {
+		h.fail(w, r, apierror.From(err))
+		return
+	}
+	if sizes == nil {
+		sizes = []string{}
+	}
+	h.ok(w, r, sizeListResponse{Data: sizes})
 }
 
 // maxBatchIDs giới hạn số mã tra một lần.
@@ -300,7 +271,7 @@ func (h *Handler) listByIDs(w http.ResponseWriter, r *http.Request, raw string) 
 		out = append(out, toProductSummary(p))
 	}
 
-	h.ok(w, r, productListResponse{Data: out})
+	h.ok(w, r, productListResponse{Data: out, Pagination: paginationJSON{}})
 }
 
 // ---------------------------------------------------------------- Chuyển đổi

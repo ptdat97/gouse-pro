@@ -8796,6 +8796,30 @@ quy trình production từ database trống.
 **Còn mở:** chưa có trang web để nộp hồ sơ nhà bán; chưa từ chối được hồ sơ hay gỡ
 đình chỉ; hồ sơ nộp trước migration 73 không ghi người nộp nên phải nộp lại.
 
+### CORE-8 — ĐÃ LÀM 23/12/2026 — khách tới được mọi sản phẩm
+
+Đặc tả khai `limit` và `cursor` cho `listProducts` từ đầu, máy chủ bỏ qua cả hai và
+luôn trả 50 sản phẩm đầu. Không lỗi, không log: sản phẩm thứ 51 đơn giản là không
+tồn tại với khách.
+
+**Đã làm:**
+
+- `listProducts` và `search` phân trang bằng mốc khóa, chung một bộ lọc. `limit` mặc
+  định nay là 20 như đặc tả.
+- Lọc danh mục cha gồm cả danh mục con. `GET /products/sizes` cho danh sách size đang
+  có, nên bộ lọc không mời khách bấm vào chỗ trống.
+- Cửa hàng: ô tìm kiếm ở mọi trang, lọc danh mục và size, "Xem thêm"; bấm Back thì
+  danh sách còn nguyên. Trên điện thoại bộ lọc gập sau một nút.
+- Tìm "%" hay "_" không còn khớp mọi sản phẩm.
+- Tìm kiếm kèm bộ lọc KHÔNG ghi tín hiệu nhu cầu: lọc size ra rỗng không có nghĩa là
+  sàn thiếu món ấy.
+
+**Kiểm chứng:** 14 phép phá đều đỏ; 18 bài trình duyệt xanh trên 55 sản phẩm tạm.
+
+**Còn mở:** tìm phải gõ đủ dấu; chưa sắp xếp, lọc giá, lọc còn hàng (MKT-2); danh sách
+theo thứ tự đăng, cũ trước. Thẻ sản phẩm chưa hiện tên thương hiệu vì API chỉ trả mã.
+Triển khai API trước web.
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này

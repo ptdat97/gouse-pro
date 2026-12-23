@@ -109,6 +109,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Size đang có để lọc
+         * @description Các size có ở ít nhất một sản phẩm đang bán, đã xếp theo thứ tự hiển thị:
+         *     chữ (S, M, L), số (38, 39), rồi phần còn lại.
+         *
+         *     Dựng bộ lọc từ đây thay vì viết sẵn một danh sách: mỗi size trả về chắc
+         *     chắn có sản phẩm. **Không** nói size ấy còn hàng — tồn kho thuộc module
+         *     `inventory`.
+         */
+        get: operations["listProductSizes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{product_id}": {
         parameters: {
             query?: never;
@@ -327,7 +352,8 @@ export interface paths {
          *
          *     **Lưu ý vận hành:** tìm kiếm không ra kết quả được ghi nhận thành
          *     `demand_signal` loại `SEARCH_NO_RESULT` — đây là tín hiệu **nhu cầu
-         *     không được đáp ứng**, đầu vào quan trọng cho lập kế hoạch sản phẩm.
+         *     không được đáp ứng**, đầu vào quan trọng cho lập kế hoạch sản phẩm. Trang
+         *     sau và lượt tìm kèm bộ lọc không ghi tín hiệu.
          */
         get: operations["search"];
         put?: never;
@@ -4259,13 +4285,6 @@ export interface components {
          *     lặp vô hạn nếu nó cứ đi tiếp theo con trỏ trả về.
          */
         Cursor: string;
-        /**
-         * @description Sắp xếp theo `field:asc` hoặc `field:desc`, nhiều trường phân tách bằng dấu phẩy.
-         *
-         *     **Chỉ hỗ trợ trường có chỉ mục** — lọc/sắp xếp tùy ý dẫn tới truy vấn
-         *     quét toàn bảng và là lỗ hổng gây quá tải.
-         */
-        Sort: string;
         ProductId: components["schemas"]["Id"];
         /**
          * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
@@ -4463,12 +4482,10 @@ export interface operations {
                  */
                 cursor?: components["parameters"]["Cursor"];
                 /**
-                 * @description Sắp xếp theo `field:asc` hoặc `field:desc`, nhiều trường phân tách bằng dấu phẩy.
-                 *
-                 *     **Chỉ hỗ trợ trường có chỉ mục** — lọc/sắp xếp tùy ý dẫn tới truy vấn
-                 *     quét toàn bảng và là lỗ hổng gây quá tải.
+                 * @description **CHƯA CÀI ĐẶT — máy chủ BỎ QUA tham số này.** Kết quả luôn theo thứ
+                 *     tự đăng. Sắp xếp theo giá cần read model, xem backlog PH-39.
                  */
-                sort?: components["parameters"]["Sort"];
+                sort?: string;
                 /**
                  * @description Tra **nhiều sản phẩm theo mã**, phân tách bằng dấu phẩy. Tối đa
                  *     100 mã mỗi lần.
@@ -4486,6 +4503,7 @@ export interface operations {
                  *     hoặc sản phẩm chưa duyệt thì **vắng mặt**, không phải ô rỗng.
                  */
                 ids?: string;
+                /** @description Gồm cả sản phẩm ở **danh mục con cháu**. */
                 category_id?: components["schemas"]["Id"];
                 brand_id?: components["schemas"]["Id"];
                 collection_id?: components["schemas"]["Id"];
@@ -4589,6 +4607,43 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["ProductSummary"][];
                         pagination: components["schemas"]["CursorPagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listProductSizes: {
+        parameters: {
+            query?: {
+                /** @description Chỉ lấy size trong danh mục này và danh mục con cháu. */
+                category_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách size */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         "S",
+                     *         "M",
+                     *         "L",
+                     *         "30"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: string[];
                     };
                 };
             };
@@ -4927,6 +4982,21 @@ export interface operations {
                  *     lặp vô hạn nếu nó cứ đi tiếp theo con trỏ trả về.
                  */
                 cursor?: components["parameters"]["Cursor"];
+                /** @description Như `listProducts`; các bộ lọc giao với từ khóa. */
+                category_id?: components["schemas"]["Id"];
+                /**
+                 * @description Nhiều giá trị phân tách bằng dấu phẩy.
+                 * @example M,L
+                 */
+                size?: string;
+                /**
+                 * @description Lọc theo nhóm màu, như `listProducts`.
+                 * @example [
+                 *       "BLACK",
+                 *       "WHITE"
+                 *     ]
+                 */
+                color?: components["schemas"]["ColorFamily"][];
             };
             header?: never;
             path?: never;
@@ -4941,12 +5011,12 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        products?: components["schemas"]["ProductSummary"][];
+                        products: components["schemas"]["ProductSummary"][];
                         brands?: components["schemas"]["BrandRef"][];
                         creators?: components["schemas"]["CreatorRef"][];
                         content?: components["schemas"]["ContentSummary"][];
                         total_results?: number;
-                        pagination?: components["schemas"]["CursorPagination"];
+                        pagination: components["schemas"]["CursorPagination"];
                     };
                 };
             };

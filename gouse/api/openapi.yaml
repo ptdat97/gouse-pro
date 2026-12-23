@@ -91,6 +91,8 @@ paths:
   # ---------------------------------------------------------------- Storefront
   /api/v1/products:
     $ref: './paths/storefront.yaml#/products'
+  /api/v1/products/sizes:
+    $ref: './paths/storefront.yaml#/product_sizes'
   /api/v1/products/{product_id}:
     $ref: './paths/storefront.yaml#/product_detail'
   /api/v1/products/{product_id}/offers:

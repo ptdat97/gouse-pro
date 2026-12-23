@@ -67,6 +67,10 @@ export interface ProductQuery {
  * khác. Bỏ hẳn khóa là ý định rõ ràng.
  */
 export function listProducts(api: ApiClient, q: ProductQuery = {}): Promise<ProductList> {
+  return api.get<ProductList>("/api/v1/products", toQueryParams(q));
+}
+
+function toQueryParams(q: ProductQuery): Record<string, string | number | undefined> {
   const params: Record<string, string | number | undefined> = {};
   for (const [k, v] of Object.entries(q)) {
     if (Array.isArray(v)) {
@@ -75,7 +79,14 @@ export function listProducts(api: ApiClient, q: ProductQuery = {}): Promise<Prod
     }
     params[k] = v as string | number | undefined;
   }
-  return api.get<ProductList>("/api/v1/products", params);
+  return params;
+}
+
+export type ProductSizes = Ok<operations["listProductSizes"]>;
+
+/** Các size đang có hàng đăng bán, đã xếp sẵn thứ tự hiển thị. */
+export function listProductSizes(api: ApiClient, categoryId?: string): Promise<ProductSizes> {
+  return api.get<ProductSizes>("/api/v1/products/sizes", { category_id: categoryId });
 }
 
 /**
@@ -181,8 +192,13 @@ export function listProductOffers(
   return api.get<ProductOffers>(`/api/v1/products/${productId}/offers`);
 }
 
-export function search(api: ApiClient, q: string, limit?: number): Promise<SearchResult> {
-  return api.get<SearchResult>("/api/v1/search", { q, limit });
+/** Tìm theo tên, nhận cùng bộ lọc và phân trang với `listProducts`. */
+export function searchProducts(
+  api: ApiClient,
+  text: string,
+  q: ProductQuery = {},
+): Promise<SearchResult> {
+  return api.get<SearchResult>("/api/v1/search", { ...toQueryParams(q), q: text });
 }
 
 // ---------------------------------------------------------------- Giỏ hàng

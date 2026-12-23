@@ -52,6 +52,10 @@ type ProductRepository interface {
 	// List lọc sản phẩm theo điều kiện.
 	List(ctx context.Context, f Filter) ([]*Product, error)
 
+	// ListSizes lấy các size đang có ở sản phẩm khách xem được, không trùng
+	// (bỏ qua hoa thường) và CHƯA sắp xếp. categoryIDs rỗng là mọi danh mục.
+	ListSizes(ctx context.Context, categoryIDs []ids.ID) ([]string, error)
+
 	// FindBySKUCode tra ngược từ mã SKU về sản phẩm chứa nó.
 	//
 	// Cần cho quét mã vạch ở kho và cho việc kiểm tra tính duy nhất
@@ -69,8 +73,14 @@ type ProductRepository interface {
 //
 // Trường rỗng nghĩa là không lọc theo tiêu chí đó.
 type Filter struct {
-	BrandID      ids.ID
-	CategoryID   ids.ID
+	BrandID ids.ID
+
+	// CategoryIDs khớp BẤT KỲ danh mục nào trong danh sách.
+	//
+	// Là danh sách vì chọn "Nữ" phải ra cả hàng gắn ở "Nữ › Áo". Cây danh mục
+	// thuộc module catalog, nên tầng application mở rộng cây TRƯỚC khi lọc.
+	CategoryIDs []ids.ID
+
 	CollectionID ids.ID
 	ProductType  ProductType
 	Gender       GenderTarget
@@ -108,6 +118,19 @@ type Filter struct {
 
 	Limit  int
 	Offset int
+
+	// AfterID đọc tiếp SAU sản phẩm này, theo đúng thứ tự `List` trả về.
+	//
+	// Mốc theo khóa chứ không phải Offset: hàng mới đăng hay vừa bị gỡ giữa hai
+	// lần lật trang không làm khách thấy trùng hoặc sót món nào.
+	AfterID ids.ID
+}
+
+// Narrowed cho biết bộ lọc có thu hẹp danh mục, KHÔNG tính từ khóa tìm kiếm.
+func (f Filter) Narrowed() bool {
+	return !f.BrandID.IsZero() || len(f.CategoryIDs) > 0 || !f.CollectionID.IsZero() ||
+		f.ProductType != "" || f.Gender != "" ||
+		len(f.NormalizedSizes()) > 0 || len(f.NormalizedColorFamilies()) > 0
 }
 
 // NormalizedSizes và NormalizedColorFamilies trả danh sách lọc ĐÃ CHUẨN HÓA.

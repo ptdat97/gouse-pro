@@ -19,7 +19,13 @@ products:
     parameters:
       - $ref: '../components/common.yaml#/parameters/Limit'
       - $ref: '../components/common.yaml#/parameters/Cursor'
-      - $ref: '../components/common.yaml#/parameters/Sort'
+      - name: sort
+        in: query
+        description: |
+          **CHƯA CÀI ĐẶT — máy chủ BỎ QUA tham số này.** Kết quả luôn theo thứ
+          tự đăng. Sắp xếp theo giá cần read model, xem backlog PH-39.
+        schema:
+          type: string
       - name: ids
         in: query
         description: |
@@ -45,6 +51,7 @@ products:
 
       - name: category_id
         in: query
+        description: Gồm cả sản phẩm ở **danh mục con cháu**.
         schema:
           $ref: '../components/common.yaml#/schemas/Id'
       - name: brand_id
@@ -154,6 +161,47 @@ products:
               pagination:
                 next_cursor: eyJpZCI6InByZF8wMUo5WCJ9
                 has_more: true
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '429':
+        $ref: '../components/common.yaml#/responses/TooManyRequests'
+
+product_sizes:
+  get:
+    tags: [Catalog]
+    summary: Size đang có để lọc
+    description: |
+      Các size có ở ít nhất một sản phẩm đang bán, đã xếp theo thứ tự hiển thị:
+      chữ (S, M, L), số (38, 39), rồi phần còn lại.
+
+      Dựng bộ lọc từ đây thay vì viết sẵn một danh sách: mỗi size trả về chắc
+      chắn có sản phẩm. **Không** nói size ấy còn hàng — tồn kho thuộc module
+      `inventory`.
+    operationId: listProductSizes
+    security:
+      - bearerAuth: []
+      - {}
+    parameters:
+      - name: category_id
+        in: query
+        description: Chỉ lấy size trong danh mục này và danh mục con cháu.
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+    responses:
+      '200':
+        description: Danh sách size
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    type: string
+            example:
+              data: [S, M, L, '30']
       '400':
         $ref: '../components/common.yaml#/responses/BadRequest'
       '429':
@@ -515,7 +563,8 @@ search:
 
       **Lưu ý vận hành:** tìm kiếm không ra kết quả được ghi nhận thành
       `demand_signal` loại `SEARCH_NO_RESULT` — đây là tín hiệu **nhu cầu
-      không được đáp ứng**, đầu vào quan trọng cho lập kế hoạch sản phẩm.
+      không được đáp ứng**, đầu vào quan trọng cho lập kế hoạch sản phẩm. Trang
+      sau và lượt tìm kèm bộ lọc không ghi tín hiệu.
     operationId: search
     security:
       - bearerAuth: []
@@ -535,6 +584,27 @@ search:
           default: ALL
       - $ref: '../components/common.yaml#/parameters/Limit'
       - $ref: '../components/common.yaml#/parameters/Cursor'
+      - name: category_id
+        in: query
+        description: Như `listProducts`; các bộ lọc giao với từ khóa.
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - name: size
+        in: query
+        description: Nhiều giá trị phân tách bằng dấu phẩy.
+        schema:
+          type: string
+        example: 'M,L'
+      - name: color
+        in: query
+        description: Lọc theo nhóm màu, như `listProducts`.
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '../components/common.yaml#/schemas/ColorFamily'
+        example: [BLACK, WHITE]
     responses:
       '200':
         description: Kết quả tìm kiếm
@@ -542,6 +612,7 @@ search:
           application/json:
             schema:
               type: object
+              required: [products, pagination]
               properties:
                 products:
                   type: array

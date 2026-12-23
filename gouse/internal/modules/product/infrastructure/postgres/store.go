@@ -487,7 +487,7 @@ func (s *ProductStore) List(ctx context.Context, f domain.Filter) ([]*domain.Pro
 	// không bao giờ rời khỏi database.
 	q := `SELECT ` + productCols + ` FROM product
 	      WHERE ($1 = '' OR brand_id = $1)
-	        AND ($2 = '' OR category_id = $2)
+	        AND ($2::text[] IS NULL OR category_id = ANY($2::text[]))
 	        AND ($3 = '' OR collection_id = $3)
 	        AND ($4 = '' OR created_by_seller_id = $4)
 	        AND ($5 = '' OR product_type = $5)
@@ -513,17 +513,19 @@ func (s *ProductStore) List(ctx context.Context, f domain.Filter) ([]*domain.Pro
 	               AND v.status <> 'ARCHIVED'
 	               AND upper(v.attributes->>'color_family') = ANY($11::text[])
 	        ))
+	        AND ($12 = '' OR id > $12)
 	      ORDER BY id`
 
 	args := []any{
-		f.BrandID.String(), f.CategoryID.String(), f.CollectionID.String(),
+		f.BrandID.String(), categoryArg(f.CategoryIDs), f.CollectionID.String(),
 		f.SellerID.String(), string(f.ProductType), string(f.Gender),
 		string(f.Status), f.OnlyVisible,
 		// ILIKE: tìm kiếm MVP là so khớp chuỗi con, không phân biệt hoa
 		// thường. Không xếp hạng liên quan, không xử lý dấu — chỉ mục tìm
 		// kiếm riêng là hạ tầng thêm KHI ĐO ĐƯỢC nhu cầu, không phải bây giờ.
-		f.Query,
+		escapeLike(f.Query),
 		f.NormalizedSizes(), f.NormalizedColorFamilies(),
+		f.AfterID.String(),
 	}
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT $%d", len(args)+1)
@@ -536,6 +538,42 @@ func (s *ProductStore) List(ctx context.Context, f domain.Filter) ([]*domain.Pro
 
 	return s.queryMany(ctx, q, args...)
 }
+
+// ListSizes dùng CÙNG điều kiện biến thể với bộ lọc size của List. Khác nhau thì
+// bộ lọc mời khách bấm một size rồi trả về trang trống.
+func (s *ProductStore) ListSizes(ctx context.Context, categoryIDs []ids.ID) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT min(v.attributes->>'size' COLLATE "C")
+		  FROM variant v
+		  JOIN product p ON p.id = v.product_id
+		 WHERE p.status = 'ACTIVE'
+		   AND v.status <> 'ARCHIVED'
+		   AND coalesce(v.attributes->>'size', '') <> ''
+		   AND ($1::text[] IS NULL OR p.category_id = ANY($1::text[]))
+		 GROUP BY lower(v.attributes->>'size')`, categoryArg(categoryIDs))
+	if err != nil {
+		return nil, fmt.Errorf("product: liệt kê size: %w", err)
+	}
+	sizes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("product: liệt kê size: %w", err)
+	}
+	return sizes, nil
+}
+
+// categoryArg trả NIL khi không lọc: mảng rỗng nghĩa là "không khớp gì".
+func categoryArg(categoryIDs []ids.ID) []string {
+	if len(categoryIDs) == 0 {
+		return nil
+	}
+	return toStrings(categoryIDs)
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// escapeLike để "%" và "_" khách gõ là ký tự thường. Không thoát thì tìm "_"
+// khớp mọi sản phẩm.
+func escapeLike(s string) string { return likeEscaper.Replace(s) }
 
 func (s *ProductStore) queryMany(ctx context.Context, q string, args ...any) ([]*domain.Product, error) {
 	rows, err := s.pool.Query(ctx, q, args...)

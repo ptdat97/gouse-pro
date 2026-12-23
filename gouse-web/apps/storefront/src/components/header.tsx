@@ -3,6 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 
+import { SearchBox } from "@/components/search-box";
 import { useShop } from "@/lib/shop";
 
 /**
@@ -22,6 +23,8 @@ export function Header() {
         <Link href="/" className="header__brand">
           Fashion Commerce
         </Link>
+
+        <SearchBox />
 
         <nav className="header__nav">
           <Link href="/orders">{me ? "Đơn hàng" : "Tra cứu đơn"}</Link>
