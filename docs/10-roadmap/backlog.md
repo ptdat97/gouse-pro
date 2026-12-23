@@ -8763,6 +8763,32 @@ giảm 10% và mã miễn phí ship trên trình duyệt với dữ liệu tạm
 **Còn mở:** chưa có cách TẠO mã giảm giá ngoài mã nguồn — module `promotion` có đủ
 hàm mà không endpoint quản trị nào gọi. Chưa có nó thì ô nhập mã chưa có gì để nhập.
 
+### P3-105 — ĐÃ LÀM 23/12/2026 — nhà bán được duyệt rồi vẫn không bán được
+
+Hồ sơ dừng ở `APPROVED` mãi mãi: hàm xác minh ngân hàng và kích hoạt có sẵn trong
+domain nhưng không endpoint nào gọi, và không ai cấp `SELLER_OWNER`. Lộ ra khi thử
+quy trình production từ database trống.
+
+**Đã làm:**
+
+- Ba endpoint quản trị: xem số tài khoản, xác minh, kích hoạt; cả ba ghi nhật ký.
+- Tài chính xác minh, bộ phận hàng hóa kích hoạt. Hồ sơ chỉ hiện bốn số cuối.
+- Kích hoạt tự cấp `SELLER_OWNER` cho người nộp hồ sơ
+  (`seller.applicant_user_id`, migration `000073`). Người đã có gian hàng khác bị
+  từ chối, vì trang nhà bán chỉ dùng gian hàng đầu tiên.
+
+**Hai lỗi có sẵn, lộ ra khi nối màn hình:**
+
+- Trang quản trị thiếu nút chuyển hồ sơ mới sang chờ duyệt, nên hồ sơ `APPLIED`
+  không duyệt được từ web.
+- `OPS_FINANCE` đăng nhập xong kẹt ở "Đang chuyển…". Nay vào trang đối soát.
+
+**Kiểm chứng:** mười phép phá đều đỏ; bài trình duyệt `seller-activation.spec.ts`
+đi từ hồ sơ mới nộp tới lúc nhà bán vào được trang của mình.
+
+**Còn mở:** chưa có trang web để nộp hồ sơ nhà bán; chưa từ chối được hồ sơ hay gỡ
+đình chỉ; hồ sơ nộp trước migration 73 không ghi người nộp nên phải nộp lại.
+
 ---
 
 ## 6. FUTURE — không làm trong giai đoạn này

@@ -236,6 +236,12 @@ paths:
     $ref: './paths/admin.yaml#/seller_approve'
   /api/v1/admin/sellers/{seller_id}/suspend:
     $ref: './paths/admin.yaml#/seller_suspend'
+  /api/v1/admin/sellers/{seller_id}/reveal-bank-account:
+    $ref: './paths/admin.yaml#/seller_reveal_bank_account'
+  /api/v1/admin/sellers/{seller_id}/verify-bank-account:
+    $ref: './paths/admin.yaml#/seller_verify_bank_account'
+  /api/v1/admin/sellers/{seller_id}/activate:
+    $ref: './paths/admin.yaml#/seller_activate'
   /api/v1/admin/ledger/adjustments:
     $ref: './paths/admin.yaml#/ledger_adjustment'
   /api/v1/admin/settlements:

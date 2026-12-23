@@ -1,0 +1,11 @@
+-- Tài khoản đã NỘP hồ sơ nhà bán (P3-105).
+--
+-- Kích hoạt gian hàng phải cấp quyền chủ gian hàng cho một người cụ thể, mà
+-- trước đây không gì ghi lại người đó là ai. Email liên hệ trong hồ sơ KHÔNG
+-- thay được: nó do người nộp gõ vào và chưa ai xác minh.
+--
+-- Rỗng với gian hàng nội bộ và với hồ sơ nộp TRƯỚC migration này. Không điền bù
+-- theo email liên hệ: đoán sai là trao gian hàng cho người khác.
+--
+-- Không có khóa ngoại: bảng "user" thuộc module identity.
+ALTER TABLE seller ADD COLUMN applicant_user_id TEXT NOT NULL DEFAULT '';

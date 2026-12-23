@@ -4,7 +4,7 @@ Các bước đưa Gouse lên một máy chủ Linux, từ máy trống tới l�
 đơn. Nguyên tắc và lý do nằm ở [deployment.md](deployment.md); tài liệu này chỉ
 nói **làm gì, gõ lệnh nào, kiểm bằng cách nào**.
 
-Viết ngày 23/12/2026 theo commit `648607c`, database ở migration 72.
+Viết ngày 23/12/2026, database ở migration 73.
 
 ---
 
@@ -13,13 +13,14 @@ Viết ngày 23/12/2026 theo commit `648607c`, database ở migration 72.
 Mã chạy được ở chế độ production, nhưng những việc dưới đây chưa có. Quyết định
 từng dòng trước khi mở cửa cho khách.
 
-### Chặn việc bán hàng, có cách vòng bằng SQL
+### Chặn việc bán hàng, có cách vòng
 
 | Thiếu | Hệ quả | Cách vòng |
 |---|---|---|
 | Không có đường tạo tài khoản quản trị đầu tiên | Không ai vào được trang admin | Mục 6.1 |
 | Không có trang hay API tạo thương hiệu, danh mục, bảng size | Database mới không đăng được sản phẩm nào | Mục 6.2 |
-| Duyệt nhà bán xong thì dừng ở `APPROVED`: không có đường xác minh ngân hàng, kích hoạt, hay cấp vai trò `SELLER_OWNER` | Nhà bán đã duyệt vẫn bị từ chối (403) khi vào trang của mình | Mục 6.4, làm cho **từng** nhà bán |
+| Không có trang web để nhà bán nộp hồ sơ | Nhà bán không tự mở gian hàng được | Gọi API, mục 6.4 |
+| Không có chức năng từ chối hồ sơ hay gỡ đình chỉ nhà bán | Hồ sơ không đạt nằm lại ở chờ duyệt; đình chỉ nhầm thì không mở lại được từ trang admin | Chưa có câu SQL mẫu; cân nhắc kỹ trước khi đình chỉ |
 
 ### Chưa có cách vòng
 
@@ -178,7 +179,7 @@ Không cần quyền superuser và không cần extension nào. Áp migration (c
 cd /opt/gouse/releases/<phiên bản>
 set -a; . /etc/gouse/gouse.env; set +a
 migrate -path migrations -database "$DATABASE_URL" up
-migrate -path migrations -database "$DATABASE_URL" version    # phải in 72, không có chữ dirty
+migrate -path migrations -database "$DATABASE_URL" version    # phải in 73, không có chữ dirty
 ```
 
 > Trên production, không bao giờ chạy `make migrate-reset` (xóa toàn bộ bảng),
@@ -374,35 +375,36 @@ Mở trang cấu hình trong admin và xác nhận từng số. Các mặc đị
 giây; worker chỉ đọc cấu hình lúc khởi động. Ý nghĩa từng tham số:
 [business-configuration.md](business-configuration.md).
 
-### 6.4 Kích hoạt nhà bán, làm cho từng nhà bán
+### 6.4 Mở gian hàng cho từng nhà bán
 
-1. Nhà bán đăng ký tài khoản và nộp hồ sơ.
-2. Quản trị viên duyệt hồ sơ trên trang admin; trạng thái thành `APPROVED`.
-3. **Xác minh tài khoản ngân hàng ngoài hệ thống**, ví dụ chuyển khoản thử. Câu
-   SQL dưới khẳng định việc này đã làm; tiền chi trả sẽ đi theo số tài khoản đó.
-4. Lưu `activate-seller.sql` và chạy:
+Chưa có trang web để nhà bán nộp hồ sơ, nên bước 2 phải gọi API. Các bước sau làm
+trên trang admin, mục **Nhà bán**.
 
-```sql
-BEGIN;
-UPDATE seller SET bank_account_verified = true, status = 'ACTIVE', updated_at = now()
- WHERE id = :'seller_id' AND status = 'APPROVED' AND length(bank_account_number_enc) > 0
-RETURNING id, name, status;
+1. Nhà bán đăng ký tài khoản ở cửa hàng web.
+2. Nộp hồ sơ **bằng chính tài khoản của nhà bán**: `POST /api/v1/sellers` kèm token
+   đăng nhập. Người nộp hồ sơ sẽ là chủ gian hàng, nên đừng nộp hộ bằng tài khoản
+   quản trị.
+3. `ADMIN` hoặc `OPS_MERCHANDISING`: **Chuyển sang chờ duyệt**, rồi **Duyệt**.
+4. `ADMIN` hoặc `OPS_FINANCE`: **Xem số tài khoản**, chuyển khoản thử, đối chiếu tên
+   chủ tài khoản, rồi **Xác nhận đã xác minh**. Tiền chi trả sẽ đi theo số này.
+5. `ADMIN` hoặc `OPS_MERCHANDISING`: **Kích hoạt gian hàng**. Hệ thống tự cấp vai trò
+   `SELLER_OWNER` cho người nộp hồ sơ.
+6. Nhà bán đăng nhập lại để nhận quyền.
 
-INSERT INTO user_role (user_id, role, scope_id, granted_at, granted_by)
-SELECT u.id, 'SELLER_OWNER', s.id, now(), 'bootstrap'
-  FROM "user" u, seller s
- WHERE u.email = lower(:'owner_email') AND s.id = :'seller_id' AND s.status = 'ACTIVE'
-ON CONFLICT DO NOTHING RETURNING user_id, role, scope_id;
-COMMIT;
-```
+Lệnh cho bước 2, `$TOKEN` là `access_token` mà `POST /api/v1/auth/login` trả về khi
+đăng nhập bằng tài khoản của nhà bán:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -v seller_id=sel_... -v owner_email=chu-shop@example.vn -f activate-seller.sql
+curl -fsS https://api.example.vn/api/v1/sellers \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"seller_type":"BUSINESS","business_name":"Công ty ABC",
+       "contact_email":"chu-shop@example.vn","contact_phone":"0900000000",
+       "bank_account":{"bank_code":"VCB","account_number":"...","account_holder":"CONG TY ABC"}}'
 ```
 
-Cả hai câu phải in ra một dòng. Đối chiếu kỹ email: người có email này sẽ nắm toàn
-quyền gian hàng. Nhà bán đăng nhập lại để nhận quyền.
+Mỗi tài khoản chỉ làm chủ được một gian hàng. Hồ sơ nộp trước migration 73 không lưu
+người nộp nên không kích hoạt được; nhà bán phải nộp hồ sơ mới.
 
 ---
 
@@ -545,7 +547,7 @@ schema.
 | Tải lại trang là bị đăng xuất | Không chạy HTTPS, hoặc API khác miền gốc với web |
 | Đơn đặt xong đứng yên | Worker không chạy, hoặc event hỏng: xem `last_error` ở mục 7 |
 | Nhiều khách cùng bị báo "thao tác quá nhanh" | Proxy không gửi IP thật, mọi khách bị tính chung một địa chỉ |
-| Nhà bán đã duyệt vẫn bị 403 | Chưa làm mục 6.4, hoặc chưa đăng nhập lại |
+| Nhà bán đã duyệt vẫn bị 403 | Chưa xác minh ngân hàng hoặc chưa kích hoạt (mục 6.4), hoặc chưa đăng nhập lại |
 | Đổi chi phí hãng vận chuyển hay nhịp đối soát mà không có tác dụng | Chưa khởi động lại worker |
 
 Sự cố lớn hơn: [disaster-recovery.md](disaster-recovery.md).

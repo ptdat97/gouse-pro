@@ -41,6 +41,8 @@ Các endpoint sau **bắt buộc** trường `reason`, được ghi vào `audit_
 ```text
 POST /api/v1/admin/ledger/adjustments
 POST /api/v1/admin/inventory/adjustments
+POST /api/v1/admin/sellers/{id}/reveal-bank-account
+POST /api/v1/admin/sellers/{id}/verify-bank-account
 POST /api/v1/admin/sellers/{id}/suspend
 POST /api/v1/admin/creators/{id}/suspend
 POST /api/v1/admin/content/{id}/take-down
@@ -70,7 +72,6 @@ POST /api/v1/admin/refunds
 {
   "seller": { "id": "sel_01J9X", "status": "APPROVED", "approved_at": "..." },
   "side_effects": [
-    "Đã cấp vai trò SELLER_OWNER",
     "Đã tạo tài khoản tài chính",
     "Đã gửi email thông báo"
   ]
@@ -78,6 +79,20 @@ POST /api/v1/admin/refunds
 ```
 
 Trường `side_effects` giúp người vận hành hiểu điều gì đã xảy ra — hữu ích vì các tác động này diễn ra bất đồng bộ qua event.
+
+### Từ `APPROVED` tới `ACTIVE`
+
+Duyệt hồ sơ chưa mở gian hàng. Còn hai bước, do hai bộ phận khác nhau làm:
+
+| Endpoint | Vai trò | Việc làm |
+|---|---|---|
+| `POST …/{id}/reveal-bank-account` | `ADMIN`, `OPS_FINANCE` | Trả số tài khoản đầy đủ. Bắt buộc `reason`; ghi nhật ký **trước** khi trả số |
+| `POST …/{id}/verify-bank-account` | `ADMIN`, `OPS_FINANCE` | Xác nhận đã đối chiếu tài khoản. Bắt buộc `reason`; chỉ nhận hồ sơ `APPROVED`, một lần |
+| `POST …/{id}/activate` | `ADMIN`, `OPS_MERCHANDISING` | Mở gian hàng và cấp `SELLER_OWNER` cho người nộp hồ sơ |
+
+`activate` bị từ chối khi tài khoản chưa xác minh, khi hồ sơ không ghi người nộp,
+hoặc khi người nộp đã có gian hàng khác. Vai trò `SELLER_OWNER` được cấp ở bước
+này, không phải lúc duyệt.
 
 ### `POST /api/v1/admin/sellers/{id}/suspend`
 

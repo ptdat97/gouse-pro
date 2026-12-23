@@ -252,6 +252,7 @@ func Build(
 			Audit:     auditRecorder,
 			Encrypted: cipher,
 			OpsConfig: opsConfigStore,
+			Owners:    &shopOwnerGranter{identity: identityModule},
 		})
 		if err != nil {
 			return Modules{}, err
@@ -989,8 +990,28 @@ func RegisterRoutes(
 				httpserver.RequireRole("ADMIN", "OPS_MERCHANDISING"),
 				httpserver.RequireIdempotencyKey(),
 			)
-			mux.Handle("GET /api/v1/admin/sellers", authed)
-			mux.Handle("GET /api/v1/admin/sellers/{seller_id}", authed)
+			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/activate", authed)
+
+			// Tài chính ĐỌC được hồ sơ, vì họ là người xác minh tài khoản
+			// nhận tiền, nhưng không duyệt hay đình chỉ được ai.
+			sellerRead := httpserver.Chain(
+				sellerMux,
+				httpserver.Auth(identityModule),
+				httpserver.RequireRole("ADMIN", "OPS_MERCHANDISING", "OPS_FINANCE"),
+			)
+			mux.Handle("GET /api/v1/admin/sellers", sellerRead)
+			mux.Handle("GET /api/v1/admin/sellers/{seller_id}", sellerRead)
+
+			// Tài khoản nhận tiền: cùng nhóm với đường tiền ra. Người duyệt
+			// hồ sơ không tự xác nhận được nơi tiền sẽ đi tới.
+			sellerBank := httpserver.Chain(
+				sellerMux,
+				httpserver.Auth(identityModule),
+				httpserver.RequireRole("ADMIN", "OPS_FINANCE"),
+				httpserver.RequireIdempotencyKey(),
+			)
+			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/reveal-bank-account", sellerBank)
+			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/verify-bank-account", sellerBank)
 			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/submit-review", authed)
 			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/approve", authed)
 			mux.Handle("POST /api/v1/admin/sellers/{seller_id}/suspend", authed)

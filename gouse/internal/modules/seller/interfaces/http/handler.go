@@ -29,6 +29,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/platform/audit"
 	"github.com/fashion-commerce/platform/internal/platform/httpserver"
 	"github.com/fashion-commerce/platform/internal/platform/logger"
+	"github.com/fashion-commerce/platform/internal/platform/privacy"
 )
 
 // Handler phục vụ các endpoint quản trị nhà bán.
@@ -62,6 +63,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		http.HandlerFunc(h.approveSeller))
 	mux.Handle("POST /api/v1/admin/sellers/{seller_id}/suspend",
 		http.HandlerFunc(h.suspendSeller))
+	mux.Handle("POST /api/v1/admin/sellers/{seller_id}/reveal-bank-account",
+		http.HandlerFunc(h.revealBankAccount))
+	mux.Handle("POST /api/v1/admin/sellers/{seller_id}/verify-bank-account",
+		http.HandlerFunc(h.verifyBankAccount))
+	mux.Handle("POST /api/v1/admin/sellers/{seller_id}/activate",
+		http.HandlerFunc(h.activateSeller))
 }
 
 // ---------------------------------------------------------------- Chi tiết
@@ -74,17 +81,23 @@ type sellerDetail struct {
 	Email               string `json:"email,omitempty"`
 	Phone               string `json:"phone,omitempty"`
 	BankAccountVerified bool   `json:"bank_account_verified"`
-	SuspensionReason    string `json:"suspension_reason,omitempty"`
-	ApprovedBy          string `json:"approved_by,omitempty"`
-	ApprovedAt          string `json:"approved_at,omitempty"`
+
+	// Bốn số cuối và tên chủ: đủ để đối chiếu với tên pháp lý lúc duyệt. Số
+	// đầy đủ đi qua revealBankAccount, có ghi vết.
+	BankCode          string `json:"bank_code,omitempty"`
+	BankAccountLast4  string `json:"bank_account_last4,omitempty"`
+	BankAccountHolder string `json:"bank_account_holder,omitempty"`
+
+	SuspensionReason string `json:"suspension_reason,omitempty"`
+	ApprovedBy       string `json:"approved_by,omitempty"`
+	ApprovedAt       string `json:"approved_at,omitempty"`
 }
 
 // getSellerDetail phục vụ GET /api/v1/admin/sellers/{id}
 // (operationId: getSellerDetail).
 //
-// Phạm vi MVP là hồ sơ cơ bản: chi tiết tài khoản ngân hàng và giấy tờ pháp
-// lý thuộc `seller_bank_account` / `seller_document` — Phase 2, chưa có dữ
-// liệu nên không trả về trường rỗng giả vờ là có.
+// Giấy tờ pháp lý thuộc `seller_document` — Phase 2, chưa có dữ liệu nên không
+// trả về trường rỗng giả vờ là có.
 func (h *Handler) getSellerDetail(w http.ResponseWriter, r *http.Request) {
 	id, err := parseSellerID(r.PathValue("seller_id"))
 	if err != nil {
@@ -105,6 +118,9 @@ func (h *Handler) getSellerDetail(w http.ResponseWriter, r *http.Request) {
 		Email:               sel.Email(),
 		Phone:               sel.Phone(),
 		BankAccountVerified: sel.BankAccountVerified(),
+		BankCode:            sel.BankAccount().BankCode,
+		BankAccountLast4:    sel.BankAccount().Last4,
+		BankAccountHolder:   sel.BankAccount().Holder,
 		SuspensionReason:    sel.SuspensionReason(),
 		ApprovedBy:          sel.ApprovedBy(),
 	}
@@ -399,6 +415,24 @@ func translate(err error) error {
 
 	case errors.Is(err, domain.ErrMissingReason):
 		return apierror.New(apierror.CodeValidationFailed, "Phải nêu lý do")
+
+	case errors.Is(err, application.ErrBankAlreadyVerified):
+		return apierror.New(apierror.CodeConflict,
+			"Tài khoản ngân hàng này đã được xác minh rồi")
+
+	case errors.Is(err, application.ErrNoApplicant):
+		return apierror.New(apierror.CodeConflict,
+			"Hồ sơ này không ghi ai đã nộp nên không biết trao gian hàng cho "+
+				"ai. Nhà bán cần đăng nhập và nộp lại hồ sơ")
+
+	case errors.Is(err, application.ErrApplicantHasShop):
+		return apierror.New(apierror.CodeConflict,
+			"Người nộp hồ sơ đã làm chủ một gian hàng khác. Mỗi tài khoản chỉ "+
+				"quản lý được một gian hàng — cần nộp lại bằng tài khoản khác")
+
+	case errors.Is(err, privacy.ErrBadCiphertext):
+		return apierror.New(apierror.CodeConflict,
+			"Không giải mã được số tài khoản: khóa mã hóa đã khác lúc nộp hồ sơ")
 
 	case errors.Is(err, domain.ErrNotFound):
 		return apierror.New(apierror.CodeNotFound, "Không tìm thấy nhà bán")

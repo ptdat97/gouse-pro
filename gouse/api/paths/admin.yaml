@@ -74,11 +74,9 @@ seller_detail:
       ACTIVE** — sai tài khoản nghĩa là chuyển tiền nhầm người, rất khó thu
       hồi. Ràng buộc này được cưỡng chế ở tầng database.
 
-      Phạm vi MVP là **hồ sơ cơ bản** (04-modules/seller.md mục cuối):
-      `bank_account_verified` là một CỜ do người duyệt xác nhận. Chi tiết
-      tài khoản ngân hàng (tên chủ tài khoản, số tài khoản) và giấy tờ pháp
-      lý thuộc bảng `seller_bank_account` / `seller_document` — **Phase 2**,
-      chưa có trong dữ liệu MVP nên không khai báo ở đây.
+      Ở đây chỉ có bốn số cuối của tài khoản. Số đầy đủ lấy qua
+      `revealSellerBankAccount`, có ghi nhật ký. Giấy tờ pháp lý thuộc
+      `seller_document` — **Phase 2**, chưa có dữ liệu nên không khai báo.
     operationId: getSellerDetail
     security:
       - bearerAuth: []
@@ -109,12 +107,20 @@ seller_detail:
                     bank_account_verified:
                       type: boolean
                       description: |
-                        Do NGƯỜI DUYỆT xác nhận, không phải hệ thống so
+                        Do NGƯỜI xác nhận (`verifySellerBankAccount`), không phải hệ thống so
                         chuỗi tự động — "CONG TY ABC" và "Công ty ABC" khác
                         nhau về ký tự nhưng cùng một pháp nhân.
 
                         Seller không phải INTERNAL bắt buộc có cờ này bằng
                         `true` mới chuyển được sang ACTIVE.
+                    bank_code:
+                      type: string
+                    bank_account_last4:
+                      type: string
+                      description: Bốn số cuối, để đối chiếu.
+                    bank_account_holder:
+                      type: string
+                      description: Phải khớp tên pháp lý của nhà bán.
                     suspension_reason:
                       type: string
                       description: |
@@ -339,6 +345,167 @@ seller_suspend:
         $ref: '../components/common.yaml#/responses/BadRequest'
       '403':
         $ref: '../components/common.yaml#/responses/Forbidden'
+
+seller_reveal_bank_account:
+  post:
+    tags: [Admin]
+    summary: Xem số tài khoản đầy đủ của nhà bán
+    description: |
+      Dùng để chuyển khoản thử lúc xác minh, và để chi trả. **Mỗi lần gọi đều
+      ghi nhật ký** kèm lý do.
+
+      `POST` dù là đọc: lý do nằm ở thân request vì trình duyệt không gửi được
+      tiếng Việt có dấu trong header.
+
+      Chỉ `ADMIN` và `OPS_FINANCE`.
+    operationId: revealSellerBankAccount
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: seller_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            additionalProperties: false
+            properties:
+              reason:
+                type: string
+                minLength: 20
+                description: |
+                  Xem để làm gì. Ghi vào nhật ký thao tác.
+    responses:
+      '200':
+        description: Số tài khoản (đã ghi nhật ký)
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bank_code, account_number, account_holder]
+              properties:
+                bank_code:
+                  type: string
+                account_number:
+                  type: string
+                account_holder:
+                  type: string
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        $ref: '../components/common.yaml#/responses/Conflict'
+
+seller_verify_bank_account:
+  post:
+    tags: [Admin]
+    summary: Xác nhận đã xác minh tài khoản nhận tiền
+    description: |
+      Khẳng định của NGƯỜI, không phải kiểm tra tự động: tiền chi trả sẽ đi
+      theo tài khoản này. Chỉ nhận hồ sơ `APPROVED`; trạng thái không đổi.
+
+      Chỉ `ADMIN` và `OPS_FINANCE` — tách khỏi người duyệt hồ sơ.
+    operationId: verifySellerBankAccount
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: seller_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            additionalProperties: false
+            properties:
+              reason:
+                type: string
+                minLength: 20
+                description: |
+                  Đã xác minh bằng cách nào. Ghi vào nhật ký thao tác.
+    responses:
+      '200':
+        description: Đã ghi nhận xác minh
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  $ref: '../components/common.yaml#/schemas/Id'
+                status:
+                  type: string
+                  enum: [APPROVED]
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        $ref: '../components/common.yaml#/responses/Conflict'
+
+seller_activate:
+  post:
+    tags: [Admin]
+    summary: Kích hoạt gian hàng
+    description: |
+      Chuyển `APPROVED` → `ACTIVE` và cấp `SELLER_OWNER` cho tài khoản đã nộp
+      hồ sơ. Người đó đăng nhập lại để nhận quyền.
+
+      Trả 409 khi tài khoản ngân hàng chưa xác minh, khi hồ sơ không ghi người
+      nộp, hoặc khi người nộp đã làm chủ gian hàng khác.
+
+      Không dùng để gỡ đình chỉ: `SUSPENDED` cũng trả 409.
+    operationId: activateSeller
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: seller_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+    responses:
+      '200':
+        description: Gian hàng đã mở
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, status]
+              properties:
+                id:
+                  $ref: '../components/common.yaml#/schemas/Id'
+                status:
+                  type: string
+                  enum: [ACTIVE]
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        $ref: '../components/common.yaml#/responses/Conflict'
 
 ledger_adjustment:
   post:

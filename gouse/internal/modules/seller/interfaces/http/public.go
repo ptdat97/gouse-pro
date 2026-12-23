@@ -9,6 +9,7 @@ import (
 	"github.com/fashion-commerce/platform/internal/modules/seller/application"
 	"github.com/fashion-commerce/platform/internal/modules/seller/domain"
 	"github.com/fashion-commerce/platform/internal/platform/apierror"
+	"github.com/fashion-commerce/platform/internal/platform/httpserver"
 	"github.com/fashion-commerce/platform/internal/platform/logger"
 	"github.com/fashion-commerce/platform/internal/platform/privacy"
 )
@@ -190,6 +191,14 @@ type applyRequest struct {
 // trong response — response chỉ có hồ sơ công khai, và bốn số cuối là
 // thứ duy nhất của tài khoản từng đi ra ngoài.
 func (h *PublicHandler) apply(w http.ResponseWriter, r *http.Request) {
+	ac, ok := httpserver.AuthContextFrom(r.Context())
+	if !ok {
+		h.log.ErrorContext(r.Context(),
+			"applyAsSeller chạy không qua Auth — kiểm tra nối dây")
+		h.fail(w, r, apierror.ErrUnauthorized)
+		return
+	}
+
 	var req applyRequest
 	if err := decodeJSON(r, &req); err != nil {
 		h.fail(w, r, err)
@@ -234,6 +243,7 @@ func (h *PublicHandler) apply(w http.ResponseWriter, r *http.Request) {
 			Last4:    privacy.Last4(req.BankAccount.AccountNumber),
 		},
 		FullAccountNumber: strings.TrimSpace(req.BankAccount.AccountNumber),
+		ApplicantUserID:   ids.ID(ac.UserID),
 	})
 	if err != nil {
 		h.fail(w, r, translate(err))

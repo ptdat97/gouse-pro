@@ -42,12 +42,13 @@ const cols = `
 	id, name, slug, seller_type, status, legal_name, tax_code, email, phone,
 	commission_rate, bank_account_verified, suspension_reason,
 	approved_by, approved_at, created_at, updated_at,
-	bank_code, bank_account_last4, bank_account_holder`
+	bank_code, bank_account_last4, bank_account_holder, applicant_user_id`
 
 func scan(row pgx.Row) (*domain.Seller, error) {
 	var (
 		p                      domain.RestoreSellerParams
 		id, sellerType, status string
+		applicant              string
 		rate                   int32
 		approvedAt             *time.Time
 	)
@@ -55,7 +56,8 @@ func scan(row pgx.Row) (*domain.Seller, error) {
 		&p.LegalName, &p.TaxCode, &p.Email, &p.Phone,
 		&rate, &p.BankAccountVerified, &p.SuspensionReason,
 		&p.ApprovedBy, &approvedAt, &p.CreatedAt, &p.UpdatedAt,
-		&p.BankAccount.BankCode, &p.BankAccount.Last4, &p.BankAccount.Holder)
+		&p.BankAccount.BankCode, &p.BankAccount.Last4, &p.BankAccount.Holder,
+		&applicant)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrNotFound
@@ -72,6 +74,7 @@ func scan(row pgx.Row) (*domain.Seller, error) {
 	p.SellerType = domain.SellerType(sellerType)
 	p.Status = domain.Status(status)
 	p.CommissionRate = bp
+	p.ApplicantUserID = ids.ID(applicant)
 	if approvedAt != nil {
 		p.ApprovedAt = *approvedAt
 	}
@@ -141,9 +144,10 @@ func save(ctx context.Context, ex execer, sel *domain.Seller) error {
 			commission_rate, bank_account_verified, suspension_reason,
 			approved_by, approved_at, created_at, updated_at,
 			bank_code, bank_account_last4, bank_account_holder,
+			applicant_user_id,
 			bank_account_number_enc
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-		          $17,$18,$19,
+		          $17,$18,$19,$20,
 		          -- Mang theo bản mã ĐANG CÓ, nếu dòng đã tồn tại.
 		          --
 		          -- Entity không giữ số tài khoản, nên nếu để cột này rỗng
@@ -176,6 +180,9 @@ func save(ctx context.Context, ex execer, sel *domain.Seller) error {
 	// KHÔNG đụng tới bank_account_number_enc: entity không mang số đầy đủ,
 	// nên ghi nó từ đây chỉ có thể ghi chuỗi rỗng đè lên bản mã đang có.
 	// Số tài khoản chỉ được ghi qua SaveWithBankAccount.
+	//
+	// applicant_user_id cũng không có ở nhánh UPDATE: người nộp hồ sơ là sự
+	// thật lúc tạo, và đổi được nó là đổi được chủ gian hàng.
 
 	var approvedAt *time.Time
 	if t := sel.ApprovedAt(); !t.IsZero() {
@@ -187,7 +194,8 @@ func save(ctx context.Context, ex execer, sel *domain.Seller) error {
 		sel.LegalName(), sel.TaxCode(), sel.Email(), sel.Phone(),
 		sel.CommissionRate().Value(), sel.BankAccountVerified(), sel.SuspensionReason(),
 		sel.ApprovedBy(), approvedAt, sel.CreatedAt(), sel.UpdatedAt(),
-		sel.BankAccount().BankCode, sel.BankAccount().Last4, sel.BankAccount().Holder)
+		sel.BankAccount().BankCode, sel.BankAccount().Last4, sel.BankAccount().Holder,
+		sel.ApplicantUserID().String())
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) {

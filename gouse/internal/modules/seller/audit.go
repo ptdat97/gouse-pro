@@ -55,6 +55,73 @@ func (a *auditRecorder) RecordSuspension(
 	})
 }
 
+// RecordBankVerification dùng WriteSensitive: phải nêu đã xác minh cách nào.
+func (a *auditRecorder) RecordBankVerification(
+	ctx context.Context, in application.BankVerificationRecord,
+) error {
+	tx, ok := sellerpg.TxFrom(ctx)
+	if !ok {
+		return errAuditOutsideTx
+	}
+	return a.rec.WriteSensitive(ctx, tx, audit.Entry{
+		ActorType:    audit.ActorUser,
+		ActorID:      in.ActorID,
+		Action:       "seller.verify_bank_account",
+		ResourceType: audit.ResourceSeller,
+		ResourceID:   in.SellerID.String(),
+		Reason:       in.Reason,
+		RequestID:    in.RequestID,
+		Metadata: map[string]any{
+			// Bốn số cuối, để vết nói rõ đã xác minh tài khoản NÀO.
+			"bank_code": in.BankCode,
+			"last4":     in.Last4,
+		},
+	})
+}
+
+// RecordActivation ghi vết kích hoạt, kèm người được trao gian hàng.
+func (a *auditRecorder) RecordActivation(
+	ctx context.Context, in application.ActivationRecord,
+) error {
+	tx, ok := sellerpg.TxFrom(ctx)
+	if !ok {
+		return errAuditOutsideTx
+	}
+	return a.rec.WriteTx(ctx, tx, audit.Entry{
+		ActorType:    audit.ActorUser,
+		ActorID:      in.ActorID,
+		Action:       "seller.activate",
+		ResourceType: audit.ResourceSeller,
+		ResourceID:   in.SellerID.String(),
+		RequestID:    in.RequestID,
+		Metadata: map[string]any{
+			"owner_user_id": in.OwnerUserID.String(),
+		},
+	})
+}
+
+// RecordBankAccountView dùng Write, không có giao dịch: đây là thao tác ĐỌC,
+// cùng ngoại lệ với `customer.view`.
+func (a *auditRecorder) RecordBankAccountView(
+	ctx context.Context, in application.BankAccountViewRecord,
+) error {
+	if err := audit.ValidateReason(in.Reason); err != nil {
+		return err
+	}
+	return a.rec.Write(ctx, audit.Entry{
+		ActorType:    audit.ActorUser,
+		ActorID:      in.ActorID,
+		Action:       "seller.view_bank_account",
+		ResourceType: audit.ResourceSeller,
+		ResourceID:   in.SellerID.String(),
+		Reason:       in.Reason,
+		RequestID:    in.RequestID,
+	})
+}
+
+var errAuditOutsideTx = errors.New(
+	"seller: ghi vết kiểm toán ngoài giao dịch của kho lưu trữ")
+
 // RecordApproval ghi vết duyệt hồ sơ BẰNG giao dịch của kho lưu trữ.
 //
 // Dùng Write chứ không phải WriteSensitive: duyệt là kết quả mong đợi của

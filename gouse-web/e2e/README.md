@@ -23,8 +23,9 @@ Từ 24/09/2026 kho mặc định là `postgres`, nên không cần `MODULES_STO
 nữa — và thiếu `DATABASE_URL` là lỗi khởi động chứ không còn im lặng rơi
 về kho in-memory (P3-74).
 
-`DATABASE_URL` phải đặt tay: `make run` không đặt nó và backend không có
-`.env`, nên thiếu là API chết ngay với `api: database: thiếu DSN`.
+`DATABASE_URL` phải đặt tay khi gọi `go run` trực tiếp, thiếu là API chết
+ngay với `api: database: thiếu DSN`. `make run` và `make worker` thì đọc
+`gouse/.env` (chép từ `.env.example`).
 
 **`cmd/worker` không phải tùy chọn.** Không có nó thì outbox không được
 vét, `checkout.completed` không bao giờ thành đơn thực hiện, và bài "bàn

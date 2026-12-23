@@ -66,6 +66,7 @@ export type SellerList = Ok<operations["listSellers"]>;
 export type SellerDetail = Ok<operations["getSellerDetail"]>;
 export type ApproveResult = Ok<operations["approveSeller"]>;
 export type SuspendResult = Ok<operations["suspendSeller"]>;
+export type SellerBankAccount = Ok<operations["revealSellerBankAccount"]>;
 
 export type SellerStatus = NonNullable<
   operations["listSellers"]["parameters"]["query"]
@@ -108,6 +109,43 @@ export function suspendSeller(
     `/api/v1/admin/sellers/${id}/suspend`,
     body,
     { idempotencyKey },
+  );
+}
+
+/** Đưa hồ sơ mới nộp vào hàng đợi duyệt. Chưa qua bước này thì không duyệt được. */
+export function submitSellerForReview(api: ApiClient, id: string) {
+  return api.post<Ok<operations["submitSellerForReview"]>>(
+    `/api/v1/admin/sellers/${id}/submit-review`,
+  );
+}
+
+/** Số tài khoản đầy đủ. MỖI LẦN GỌI ghi một dòng nhật ký. */
+export function revealSellerBankAccount(
+  api: ApiClient,
+  id: string,
+  reason: string,
+): Promise<SellerBankAccount> {
+  return api.post<SellerBankAccount>(
+    `/api/v1/admin/sellers/${id}/reveal-bank-account`,
+    { reason },
+  );
+}
+
+export function verifySellerBankAccount(
+  api: ApiClient,
+  id: string,
+  reason: string,
+) {
+  return api.post<Ok<operations["verifySellerBankAccount"]>>(
+    `/api/v1/admin/sellers/${id}/verify-bank-account`,
+    { reason },
+  );
+}
+
+/** Mở gian hàng và trao quyền chủ cho người đã nộp hồ sơ. */
+export function activateSeller(api: ApiClient, id: string) {
+  return api.post<Ok<operations["activateSeller"]>>(
+    `/api/v1/admin/sellers/${id}/activate`,
   );
 }
 

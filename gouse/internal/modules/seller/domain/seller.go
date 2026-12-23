@@ -146,6 +146,12 @@ type Seller struct {
 	// suspensionReason lưu lý do đình chỉ để trả lời seller khi họ hỏi.
 	suspensionReason string
 
+	// applicantUserID là tài khoản đã nộp hồ sơ — người nhận quyền chủ gian
+	// hàng khi kích hoạt. Không đổi sau khi tạo.
+	//
+	// Rỗng với gian hàng nội bộ và hồ sơ nộp trước migration 000073.
+	applicantUserID ids.ID
+
 	approvedBy string
 	approvedAt time.Time
 
@@ -197,6 +203,9 @@ type NewSellerParams struct {
 	// BankAccount rỗng được với nhà bán NỘI BỘ: hàng là của nền tảng và
 	// tiền không đi đâu cả.
 	BankAccount BankAccount
+
+	// ApplicantUserID là tài khoản đang nộp hồ sơ.
+	ApplicantUserID ids.ID
 
 	Now time.Time
 }
@@ -252,8 +261,9 @@ func NewSeller(p NewSellerParams) (*Seller, error) {
 			Holder:   strings.TrimSpace(p.BankAccount.Holder),
 			Last4:    strings.TrimSpace(p.BankAccount.Last4),
 		},
-		createdAt: now,
-		updatedAt: now,
+		applicantUserID: p.ApplicantUserID,
+		createdAt:       now,
+		updatedAt:       now,
 	}, nil
 }
 
@@ -272,6 +282,7 @@ type RestoreSellerParams struct {
 	BankAccount         BankAccount
 	BankAccountVerified bool
 	SuspensionReason    string
+	ApplicantUserID     ids.ID
 	ApprovedBy          string
 	ApprovedAt          time.Time
 	CreatedAt           time.Time
@@ -294,6 +305,7 @@ func RestoreSeller(p RestoreSellerParams) *Seller {
 		bankAccount:         p.BankAccount,
 		bankAccountVerified: p.BankAccountVerified,
 		suspensionReason:    p.SuspensionReason,
+		applicantUserID:     p.ApplicantUserID,
 		approvedBy:          p.ApprovedBy,
 		approvedAt:          p.ApprovedAt,
 		createdAt:           p.CreatedAt,
@@ -314,6 +326,7 @@ func (s *Seller) CommissionRate() types.BasisPoints { return s.commissionRate }
 func (s *Seller) BankAccountVerified() bool         { return s.bankAccountVerified }
 func (s *Seller) BankAccount() BankAccount          { return s.bankAccount }
 func (s *Seller) SuspensionReason() string          { return s.suspensionReason }
+func (s *Seller) ApplicantUserID() ids.ID           { return s.applicantUserID }
 func (s *Seller) ApprovedBy() string                { return s.approvedBy }
 func (s *Seller) ApprovedAt() time.Time             { return s.approvedAt }
 func (s *Seller) CreatedAt() time.Time              { return s.createdAt }

@@ -21,6 +21,7 @@ export default function HomePage() {
     if (!me) return;
     if (hasRole("OPS_MERCHANDISING")) router.replace("/sellers");
     else if (hasRole("OPS_SUPPORT")) router.replace("/orders");
+    else if (hasRole("OPS_FINANCE")) router.replace("/settlements");
     else if (hasRole("ADMIN")) router.replace("/audit-log");
   }, [me, hasRole, router]);
 

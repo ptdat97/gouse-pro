@@ -10,6 +10,8 @@ package seller
 import (
 	"context"
 
+	"github.com/fashion-commerce/platform/internal/modules/seller/application"
+
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
 )
 
@@ -65,6 +67,11 @@ type ListFilter struct {
 	Limit  int
 	Offset int
 }
+
+// OwnerGranter cấp quyền chủ gian hàng cho một tài khoản.
+//
+// Do internal/app cài bằng module identity.
+type OwnerGranter = application.OwnerGranter
 
 // ApproveRequest là yêu cầu duyệt hồ sơ nhà bán.
 type ApproveRequest struct {
@@ -188,6 +195,13 @@ type BankAccountInput struct {
 // ---------------------------------------------------------------- Lỗi
 
 var (
+	// ErrApplicantHasShop: người nộp hồ sơ đã làm chủ một gian hàng khác.
+	//
+	// OwnerGranter trả lỗi này. Trung tâm người bán chỉ mở được MỘT gian hàng
+	// mỗi tài khoản, nên cấp gian hàng thứ hai là tạo ra một gian hàng ACTIVE
+	// mà chủ của nó không bao giờ vào được.
+	ErrApplicantHasShop = application.ErrApplicantHasShop
+
 	ErrNotFound  = errNotFound{}
 	ErrInvalidID = errInvalidID{}
 

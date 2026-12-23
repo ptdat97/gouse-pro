@@ -246,6 +246,9 @@ GET    /api/v1/admin/customers/{id}             — ghi audit
 
 GET    /api/v1/admin/sellers
 POST   /api/v1/admin/sellers/{id}/approve
+POST   /api/v1/admin/sellers/{id}/reveal-bank-account   — ghi audit
+POST   /api/v1/admin/sellers/{id}/verify-bank-account
+POST   /api/v1/admin/sellers/{id}/activate
 POST   /api/v1/admin/sellers/{id}/suspend
 
 GET    /api/v1/admin/creators

@@ -68,6 +68,9 @@ func pathsNeedingAuth() []struct {
 		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/submit-review"},
 		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/approve"},
 		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/suspend"},
+		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/activate"},
+		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/reveal-bank-account"},
+		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/verify-bank-account"},
 
 		{http.MethodGet, "/api/v1/seller/fulfillment-orders"},
 		{http.MethodGet, "/api/v1/seller/fulfillment-orders/ful_01J9XABC123DEF456GHJKMNPQR"},

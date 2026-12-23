@@ -35,7 +35,12 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { href: "/sellers", label: "Nhà bán", roles: ["OPS_MERCHANDISING"] },
+  // Tài chính vào đây để xác minh tài khoản nhận tiền.
+  {
+    href: "/sellers",
+    label: "Nhà bán",
+    roles: ["OPS_MERCHANDISING", "OPS_FINANCE"],
+  },
   { href: "/products", label: "Duyệt sản phẩm", roles: ["OPS_MERCHANDISING"] },
   { href: "/orders", label: "Đơn hàng", roles: ["OPS_SUPPORT"] },
 

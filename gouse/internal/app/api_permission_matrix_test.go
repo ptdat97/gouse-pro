@@ -28,6 +28,9 @@ type permissionGroup struct {
 
 	// role là tập vai trò ĐƯỢC vào. Mọi vai trò khác phải nhận 403.
 	role []string
+
+	// method rỗng là mọi phương thức. Khai thì THẮNG nhóm cùng tiền tố.
+	method string
 }
 
 // permissionMatrix là bảng resource × vai trò.
@@ -35,8 +38,8 @@ type permissionGroup struct {
 // Thứ tự QUAN TRỌNG: khớp theo tiền tố dài nhất trước, vì
 // `/api/v1/admin/ledger` cũng bắt đầu bằng `/api/v1/admin`.
 var permissionMatrix = []permissionGroup{
-	{"sổ cái — tài chính", "/api/v1/admin/ledger",
-		[]string{identity.RoleAdmin, identity.RoleOpsFinance}},
+	{groupName: "sổ cái — tài chính", prefix: "/api/v1/admin/ledger",
+		role: []string{identity.RoleAdmin, identity.RoleOpsFinance}},
 
 	// Ký đợt đối soát — ĐƯỜNG TIỀN RA nhà bán (P3-89).
 	//
@@ -44,43 +47,57 @@ var permissionMatrix = []permissionGroup{
 	// `Role.RequiresTwoFactor()` trả true trong nhóm nhân viên. OPS_SUPPORT
 	// và OPS_MERCHANDISING KHÔNG tới được — đó là nghĩa thực tế của "quyền
 	// ký chi tách khỏi quyền admin thường" trong hệ phân quyền theo VAI TRÒ.
-	{"ký đợt đối soát — tài chính", "/api/v1/admin/settlements",
-		[]string{identity.RoleAdmin, identity.RoleOpsFinance}},
+	{groupName: "ký đợt đối soát — tài chính", prefix: "/api/v1/admin/settlements",
+		role: []string{identity.RoleAdmin, identity.RoleOpsFinance}},
 
 	// Duyệt hoàn tiền cho khách — cũng là đường tiền ra, nên cùng nhóm (P3-96).
-	{"duyệt hoàn tiền — tài chính", "/api/v1/admin/refund-requests",
-		[]string{identity.RoleAdmin, identity.RoleOpsFinance}},
+	{groupName: "duyệt hoàn tiền — tài chính", prefix: "/api/v1/admin/refund-requests",
+		role: []string{identity.RoleAdmin, identity.RoleOpsFinance}},
 
-	{"hồ sơ nhà bán — vận hành hàng hóa", "/api/v1/admin/sellers",
-		[]string{identity.RoleAdmin, identity.RoleOpsMerchandising}},
+	{groupName: "duyệt nhà bán — vận hành hàng hóa", prefix: "/api/v1/admin/sellers",
+		role: []string{identity.RoleAdmin, identity.RoleOpsMerchandising}},
+
+	// Tài chính ĐỌC được hồ sơ để xác minh tài khoản, nhưng không duyệt được.
+	{groupName: "đọc hồ sơ nhà bán", prefix: "/api/v1/admin/sellers",
+		method: http.MethodGet,
+		role: []string{identity.RoleAdmin, identity.RoleOpsMerchandising,
+			identity.RoleOpsFinance}},
+
+	// Nơi tiền sẽ đi tới: người duyệt hồ sơ KHÔNG tự xác nhận được.
+	{groupName: "số tài khoản nhà bán — tài chính",
+		prefix: "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/reveal-bank-account",
+		role:   []string{identity.RoleAdmin, identity.RoleOpsFinance}},
+	{groupName: "xác minh tài khoản nhà bán — tài chính",
+		prefix: "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/verify-bank-account",
+		role:   []string{identity.RoleAdmin, identity.RoleOpsFinance}},
 
 	// Duyệt hàng hóa — CÙNG nhóm với duyệt hồ sơ nhà bán, có lý do: cả
 	// hai đều là quyết định "cho thứ này lên sàn hay không", và tách ra
 	// hai vai trò khác nhau sẽ làm một người duyệt được gian hàng nhưng
 	// không duyệt được hàng của chính gian hàng đó.
-	{"duyệt sản phẩm — vận hành hàng hóa", "/api/v1/admin/products",
-		[]string{identity.RoleAdmin, identity.RoleOpsMerchandising}},
+	{groupName: "duyệt sản phẩm — vận hành hàng hóa", prefix: "/api/v1/admin/products",
+		role: []string{identity.RoleAdmin, identity.RoleOpsMerchandising}},
 
-	{"đơn hàng — hỗ trợ khách", "/api/v1/admin/orders",
-		[]string{identity.RoleAdmin, identity.RoleOpsSupport}},
+	{groupName: "đơn hàng — hỗ trợ khách", prefix: "/api/v1/admin/orders",
+		role: []string{identity.RoleAdmin, identity.RoleOpsSupport}},
 
-	{"nhật ký kiểm toán", "/api/v1/admin/audit-log",
-		[]string{identity.RoleAdmin}},
+	{groupName: "nhật ký kiểm toán", prefix: "/api/v1/admin/audit-log",
+		role: []string{identity.RoleAdmin}},
 
 	// Hẹp hơn mọi nhóm khác có lý do: những tham số này quyết định cách hệ
 	// thống chấm điểm nhà bán. Người muốn lách một ngưỡng rất cần quyền
 	// này, nên nó ở nhóm nhỏ nhất.
-	{"cấu hình vận hành", "/api/v1/admin/config",
-		[]string{identity.RoleAdmin}},
+	{groupName: "cấu hình vận hành", prefix: "/api/v1/admin/config",
+		role: []string{identity.RoleAdmin}},
 
-	{"kiểm kê tồn kho — vận hành kho", "/api/v1/admin/inventory",
-		[]string{identity.RoleAdmin, identity.RoleOpsWarehouse}},
+	{groupName: "kiểm kê tồn kho — vận hành kho", prefix: "/api/v1/admin/inventory",
+		role: []string{identity.RoleAdmin, identity.RoleOpsWarehouse}},
 
-	{"hồ sơ khách — hỗ trợ khách", "/api/v1/admin/customers",
-		[]string{identity.RoleAdmin, identity.RoleOpsSupport}},
+	{groupName: "hồ sơ khách — hỗ trợ khách", prefix: "/api/v1/admin/customers",
+		role: []string{identity.RoleAdmin, identity.RoleOpsSupport}},
 
-	{"trung tâm người bán", "/api/v1/seller/",
-		[]string{identity.RoleSellerOwner, identity.RoleSellerStaff}},
+	{groupName: "trung tâm người bán", prefix: "/api/v1/seller/",
+		role: []string{identity.RoleSellerOwner, identity.RoleSellerStaff}},
 }
 
 // eachRole là mọi vai trò đem ra thử. Vai trò KHÔNG có trong `role` của
@@ -120,7 +137,7 @@ func TestThePermissionMatrixIsByResourceAndRole(t *testing.T) {
 	}
 
 	for _, d := range pathsNeedingAuth() {
-		group, present := groupOfPath(d.path)
+		group, present := groupOfPath(d.method, d.path)
 		if !present {
 			// Bắt ở bài phủ bên dưới, không lặp lại ở đây.
 			continue
@@ -163,7 +180,7 @@ func TestThePermissionMatrixIsByResourceAndRole(t *testing.T) {
 func TestEveryAuthenticatedPathIsInTheMatrix(t *testing.T) {
 	var missingImg []string
 	for _, d := range pathsNeedingAuth() {
-		if _, present := groupOfPath(d.path); !present {
+		if _, present := groupOfPath(d.method, d.path); !present {
 			missingImg = append(missingImg, d.method+" "+d.path)
 		}
 	}
@@ -175,11 +192,18 @@ func TestEveryAuthenticatedPathIsInTheMatrix(t *testing.T) {
 }
 
 // groupOfPath tìm nhóm khớp, ưu tiên TIỀN TỐ DÀI NHẤT.
-func groupOfPath(path string) (permissionGroup, bool) {
+func groupOfPath(method, path string) (permissionGroup, bool) {
 	var best permissionGroup
 	var present bool
 	for _, n := range permissionMatrix {
-		if strings.HasPrefix(path, n.prefix) && len(n.prefix) > len(best.prefix) {
+		if !strings.HasPrefix(path, n.prefix) ||
+			(n.method != "" && n.method != method) {
+			continue
+		}
+		longer := len(n.prefix) > len(best.prefix)
+		sameButNarrower := len(n.prefix) == len(best.prefix) &&
+			n.method != "" && best.method == ""
+		if longer || sameButNarrower {
 			best, present = n, true
 		}
 	}

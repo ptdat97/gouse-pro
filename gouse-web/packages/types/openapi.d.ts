@@ -1751,11 +1751,9 @@ export interface paths {
          *     ACTIVE** — sai tài khoản nghĩa là chuyển tiền nhầm người, rất khó thu
          *     hồi. Ràng buộc này được cưỡng chế ở tầng database.
          *
-         *     Phạm vi MVP là **hồ sơ cơ bản** (04-modules/seller.md mục cuối):
-         *     `bank_account_verified` là một CỜ do người duyệt xác nhận. Chi tiết
-         *     tài khoản ngân hàng (tên chủ tài khoản, số tài khoản) và giấy tờ pháp
-         *     lý thuộc bảng `seller_bank_account` / `seller_document` — **Phase 2**,
-         *     chưa có trong dữ liệu MVP nên không khai báo ở đây.
+         *     Ở đây chỉ có bốn số cuối của tài khoản. Số đầy đủ lấy qua
+         *     `revealSellerBankAccount`, có ghi nhật ký. Giấy tờ pháp lý thuộc
+         *     `seller_document` — **Phase 2**, chưa có dữ liệu nên không khai báo.
          */
         get: operations["getSellerDetail"];
         put?: never;
@@ -1843,6 +1841,81 @@ export interface paths {
          *     phải hoàn tất, hoặc admin hủy có kiểm soát và hoàn tiền khách.
          */
         post: operations["suspendSeller"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sellers/{seller_id}/reveal-bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xem số tài khoản đầy đủ của nhà bán
+         * @description Dùng để chuyển khoản thử lúc xác minh, và để chi trả. **Mỗi lần gọi đều
+         *     ghi nhật ký** kèm lý do.
+         *
+         *     `POST` dù là đọc: lý do nằm ở thân request vì trình duyệt không gửi được
+         *     tiếng Việt có dấu trong header.
+         *
+         *     Chỉ `ADMIN` và `OPS_FINANCE`.
+         */
+        post: operations["revealSellerBankAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sellers/{seller_id}/verify-bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xác nhận đã xác minh tài khoản nhận tiền
+         * @description Khẳng định của NGƯỜI, không phải kiểm tra tự động: tiền chi trả sẽ đi
+         *     theo tài khoản này. Chỉ nhận hồ sơ `APPROVED`; trạng thái không đổi.
+         *
+         *     Chỉ `ADMIN` và `OPS_FINANCE` — tách khỏi người duyệt hồ sơ.
+         */
+        post: operations["verifySellerBankAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sellers/{seller_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kích hoạt gian hàng
+         * @description Chuyển `APPROVED` → `ACTIVE` và cấp `SELLER_OWNER` cho tài khoản đã nộp
+         *     hồ sơ. Người đó đăng nhập lại để nhận quyền.
+         *
+         *     Trả 409 khi tài khoản ngân hàng chưa xác minh, khi hồ sơ không ghi người
+         *     nộp, hoặc khi người nộp đã làm chủ gian hàng khác.
+         *
+         *     Không dùng để gỡ đình chỉ: `SUSPENDED` cũng trả 409.
+         */
+        post: operations["activateSeller"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8512,7 +8585,7 @@ export interface operations {
                         email?: string;
                         phone?: string;
                         /**
-                         * @description Do NGƯỜI DUYỆT xác nhận, không phải hệ thống so
+                         * @description Do NGƯỜI xác nhận (`verifySellerBankAccount`), không phải hệ thống so
                          *     chuỗi tự động — "CONG TY ABC" và "Công ty ABC" khác
                          *     nhau về ký tự nhưng cùng một pháp nhân.
                          *
@@ -8520,6 +8593,11 @@ export interface operations {
                          *     `true` mới chuyển được sang ACTIVE.
                          */
                         bank_account_verified?: boolean;
+                        bank_code?: string;
+                        /** @description Bốn số cuối, để đối chiếu. */
+                        bank_account_last4?: string;
+                        /** @description Phải khớp tên pháp lý của nhà bán. */
+                        bank_account_holder?: string;
                         /**
                          * @description Lý do của trạng thái REJECTED, SUSPENDED, hoặc
                          *     TERMINATED. Rỗng với các trạng thái khác.
@@ -8728,6 +8806,143 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    revealSellerBankAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                seller_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Xem để làm gì. Ghi vào nhật ký thao tác. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Số tài khoản (đã ghi nhật ký) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bank_code: string;
+                        account_number: string;
+                        account_holder: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    verifySellerBankAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                seller_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Đã xác minh bằng cách nào. Ghi vào nhật ký thao tác. */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã ghi nhận xác minh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        /** @enum {string} */
+                        status: "APPROVED";
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    activateSeller: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                seller_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gian hàng đã mở */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        /** @enum {string} */
+                        status: "ACTIVE";
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     createLedgerAdjustment: {

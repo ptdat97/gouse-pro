@@ -53,6 +53,10 @@ type Config struct {
 	// Thiếu nó thì module vẫn khởi tạo được (các use case khác không cần),
 	// nhưng SuspendSeller sẽ trả lỗi thay vì âm thầm bỏ qua việc ghi vết.
 	Audit *audit.Recorder
+
+	// Owners cấp quyền chủ gian hàng lúc kích hoạt. Nil thì gian hàng không
+	// kích hoạt được từ giao diện quản trị.
+	Owners OwnerGranter
 }
 
 // New khởi tạo module seller.
@@ -67,6 +71,7 @@ func New(cfg Config) (*Module, error) {
 	deps := application.Deps{
 		Sellers: sellerpg.NewStore(cfg.DB.Pool(), cfg.Encrypted),
 		Clock:   cfg.Clock,
+		Owners:  cfg.Owners,
 	}
 	if cfg.Audit != nil {
 		deps.Audit = NewAuditRecorder(cfg.Audit)

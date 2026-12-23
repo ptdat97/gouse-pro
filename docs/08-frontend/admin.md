@@ -30,7 +30,8 @@ Audit Log      — nhật ký thao tác
 ADMIN              — toàn quyền
 OPS_MERCHANDISING  — sản phẩm, danh mục, seller
 OPS_WAREHOUSE      — kho, tồn kho, fulfillment
-OPS_FINANCE        — sổ cái, đối soát, chi trả
+OPS_FINANCE        — sổ cái, đối soát, chi trả; đọc hồ sơ seller và xác minh
+                     tài khoản ngân hàng
 OPS_SUPPORT        — đơn hàng, khách hàng (đọc + hỗ trợ)
 ```
 
@@ -118,6 +119,19 @@ Các thao tác cần lý do: điều chỉnh sổ cái, điều chỉnh tồn kh
 ```
 
 **Xác minh tài khoản ngân hàng là bước bắt buộc** — sai tài khoản nghĩa là chuyển tiền nhầm người, rất khó thu hồi.
+
+Hình trên là thiết kế đích. Bản đang chạy (P3-105) đi theo các nút sau; chưa có
+nút từ chối hồ sơ và gỡ đình chỉ:
+
+| Trạng thái | Nút | Vai trò (ngoài `ADMIN`) |
+|---|---|---|
+| `APPLIED` | Chuyển sang chờ duyệt | `OPS_MERCHANDISING` |
+| `PENDING_REVIEW` | Duyệt | `OPS_MERCHANDISING` |
+| `APPROVED`, chưa xác minh | Xem số tài khoản · Xác nhận đã xác minh | `OPS_FINANCE` |
+| `APPROVED`, đã xác minh | Kích hoạt gian hàng | `OPS_MERCHANDISING` |
+| `ACTIVE` | Đình chỉ | `OPS_MERCHANDISING` |
+
+Hồ sơ chỉ hiện bốn số cuối. Xem số đầy đủ phải nêu lý do và ghi vào nhật ký.
 
 ---
 

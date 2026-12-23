@@ -44,6 +44,18 @@ type AuditRecorder interface {
 	// không phải thao tác bất thường cần giải trình. Nhưng vẫn phải có vết
 	// — duyệt nghĩa là mở quyền bán hàng và cam kết một tỷ lệ hoa hồng.
 	RecordApproval(ctx context.Context, in ApprovalRecord) error
+
+	// RecordBankVerification ghi việc xác nhận tài khoản nhận tiền.
+	//
+	// BẮT BUỘC nêu đã xác minh bằng cách nào: tiền chi trả đi theo lời khẳng
+	// định này.
+	RecordBankVerification(ctx context.Context, in BankVerificationRecord) error
+
+	// RecordActivation ghi việc kích hoạt và người được trao gian hàng.
+	RecordActivation(ctx context.Context, in ActivationRecord) error
+
+	// RecordBankAccountView ghi việc XEM số tài khoản đầy đủ. Lý do bắt buộc.
+	RecordBankAccountView(ctx context.Context, in BankAccountViewRecord) error
 }
 
 // ApprovalRecord là dữ liệu ghi vào nhật ký khi duyệt hồ sơ nhà bán.
@@ -81,6 +93,7 @@ type SuspensionRecord struct {
 type Service struct {
 	sellers domain.Repository
 	audit   AuditRecorder
+	owners  OwnerGranter
 	clock   Clock
 	policy  PolicyPort
 }
@@ -96,6 +109,10 @@ type Deps struct {
 	// Audit có thể nil: các use case không nhạy cảm vẫn chạy được. Chỉ
 	// SuspendWithAudit bắt buộc có nó, và nó báo lỗi rõ nếu thiếu.
 	Audit AuditRecorder
+
+	// Owners có thể nil ở tiến trình không kích hoạt gian hàng (worker);
+	// ActivateWithAudit báo lỗi rõ nếu thiếu.
+	Owners OwnerGranter
 }
 
 func NewService(d Deps) *Service {
@@ -103,7 +120,7 @@ func NewService(d Deps) *Service {
 	if clock == nil {
 		clock = SystemClock
 	}
-	return &Service{sellers: d.Sellers, audit: d.Audit, clock: clock,
+	return &Service{sellers: d.Sellers, audit: d.Audit, owners: d.Owners, clock: clock,
 		policy: d.Policy}
 }
 
@@ -136,6 +153,10 @@ type ApplyInput struct {
 	//
 	// Rỗng được với nhà bán NỘI BỘ: tiền không đi đâu cả.
 	FullAccountNumber string
+
+	// ApplicantUserID là tài khoản đang nộp hồ sơ. Lấy từ phiên đăng nhập,
+	// KHÔNG từ thân request.
+	ApplicantUserID ids.ID
 }
 
 // Apply nộp hồ sơ đăng ký làm nhà bán.
@@ -150,7 +171,10 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (*domain.Seller, err
 		Phone:          in.Phone,
 		CommissionRate: in.CommissionRate,
 		BankAccount:    in.BankAccount,
-		Now:            s.clock.Now(),
+
+		ApplicantUserID: in.ApplicantUserID,
+
+		Now: s.clock.Now(),
 	})
 	if err != nil {
 		return nil, err

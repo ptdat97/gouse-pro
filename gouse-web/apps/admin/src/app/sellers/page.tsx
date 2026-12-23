@@ -1,11 +1,16 @@
 "use client";
 
 import {
+  activateSeller,
   approveSeller,
   getSeller,
   isApiError,
   listSellers,
+  revealSellerBankAccount,
+  submitSellerForReview,
   suspendSeller,
+  verifySellerBankAccount,
+  type SellerBankAccount,
   type SellerDetail,
   type SellerStatus,
 } from "@fc/api-client";
@@ -46,11 +51,12 @@ export default function SellersPage() {
 }
 
 function SellersView() {
-  const { api } = useSession();
+  const { api, hasRole } = useSession();
 
-  // Mặc định là hàng đợi việc phải làm, không phải "tất cả".
+  // Mặc định là hàng đợi việc phải làm, không phải "tất cả". Việc của tài
+  // chính bắt đầu sau khi hồ sơ được duyệt.
   const [status, setStatus] = React.useState<SellerStatus | "">(
-    "PENDING_REVIEW" as SellerStatus,
+    hasRole("OPS_MERCHANDISING") ? "PENDING_REVIEW" : "APPROVED",
   );
   const [rows, setRows] = React.useState<Row[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -162,7 +168,10 @@ function SellersView() {
   );
 }
 
-/** Bảng chi tiết + hai thao tác: duyệt và đình chỉ. */
+/** Hộp thoại đang mở. Ba thao tác cùng cần lý do nên dùng chung một hộp. */
+type OpenDialog = "suspend" | "reveal" | "verify" | null;
+
+/** Bảng chi tiết và các bước đưa một hồ sơ tới lúc bán được hàng. */
 function SellerPanel({
   sellerId,
   onClose,
@@ -172,12 +181,16 @@ function SellerPanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { api } = useSession();
+  const { api, hasRole } = useSession();
   const [seller, setSeller] = React.useState<SellerDetail | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [effects, setEffects] = React.useState<string[] | null>(null);
+  const [done, setDone] = React.useState<{
+    title: string;
+    items: string[];
+  } | null>(null);
+  const [account, setAccount] = React.useState<SellerBankAccount | null>(null);
 
-  const [suspendOpen, setSuspendOpen] = React.useState(false);
+  const [dialog, setDialog] = React.useState<OpenDialog>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [dialogError, setDialogError] = React.useState<string | null>(null);
 
@@ -195,21 +208,33 @@ function SellerPanel({
     void load();
   }, [load]);
 
-  if (error) return <Alert tone="danger">{error}</Alert>;
-  if (!seller) return <p>Đang tải hồ sơ…</p>;
+  if (!seller) {
+    return error ? (
+      <Alert tone="danger">{error}</Alert>
+    ) : (
+      <p>Đang tải hồ sơ…</p>
+    );
+  }
 
-  const canApprove =
-    seller.status === "PENDING_REVIEW" || seller.status === "APPLIED";
-  const canSuspend = seller.status === "ACTIVE" || seller.status === "APPROVED";
+  // Ẩn nút theo vai trò chỉ để khỏi bấm rồi nhận 403; máy chủ mới là nơi chặn.
+  const isMerchandising = hasRole("OPS_MERCHANDISING");
+  const isFinance = hasRole("OPS_FINANCE");
 
-  async function onApprove() {
+  const canSubmit = isMerchandising && seller.status === "APPLIED";
+  const canApprove = isMerchandising && seller.status === "PENDING_REVIEW";
+  const canSuspend = isMerchandising && seller.status === "ACTIVE";
+  const awaitingBank =
+    seller.status === "APPROVED" && !seller.bank_account_verified;
+  const awaitingActivation =
+    seller.status === "APPROVED" && seller.bank_account_verified;
+
+  /** Thao tác một nút: chạy, báo việc đã xong, đọc lại hồ sơ. */
+  async function run(action: () => Promise<{ title: string; items: string[] }>) {
     setSubmitting(true);
     setError(null);
+    setDone(null);
     try {
-      const res = await approveSeller(api, sellerId, {
-        commission_rate_bp: Number(rate),
-      });
-      setEffects(res.side_effects ?? []);
+      setDone(await action());
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -218,16 +243,61 @@ function SellerPanel({
     }
   }
 
-  async function onSuspend(reason: string) {
+  const onSubmitReview = () =>
+    run(async () => {
+      await submitSellerForReview(api, sellerId);
+      return { title: "Đã chuyển sang chờ duyệt", items: [] };
+    });
+
+  const onApprove = () =>
+    run(async () => {
+      const res = await approveSeller(api, sellerId, {
+        commission_rate_bp: Number(rate),
+      });
+      return { title: "Đã duyệt", items: res.side_effects ?? [] };
+    });
+
+  const onActivate = () =>
+    run(async () => {
+      await activateSeller(api, sellerId);
+      return {
+        title: "Gian hàng đã mở",
+        items: [
+          "Người nộp hồ sơ đã được cấp quyền chủ gian hàng",
+          "Họ cần đăng nhập lại để vào trung tâm người bán",
+        ],
+      };
+    });
+
+  function openDialog(next: OpenDialog) {
+    setDialogError(null);
+    setDialog(next);
+  }
+
+  async function onDialogConfirm(reason: string) {
     setSubmitting(true);
     setDialogError(null);
     try {
-      await suspendSeller(api, sellerId, {
-        reason,
-        reason_code: "PERFORMANCE_VIOLATION",
-      });
-      setSuspendOpen(false);
-      onChanged();
+      if (dialog === "suspend") {
+        await suspendSeller(api, sellerId, {
+          reason,
+          reason_code: "PERFORMANCE_VIOLATION",
+        });
+        setDialog(null);
+        onChanged();
+      } else if (dialog === "reveal") {
+        setAccount(await revealSellerBankAccount(api, sellerId, reason));
+        setDialog(null);
+      } else if (dialog === "verify") {
+        await verifySellerBankAccount(api, sellerId, reason);
+        setDialog(null);
+        setAccount(null);
+        setDone({
+          title: "Đã xác minh tài khoản ngân hàng",
+          items: ["Bước tiếp theo: kích hoạt gian hàng"],
+        });
+        await load();
+      }
     } catch (e) {
       // Giữ hộp thoại mở và giữ nguyên lý do đã nhập — đóng nó đi nghĩa là
       // người dùng phải gõ lại toàn bộ.
@@ -244,17 +314,24 @@ function SellerPanel({
         <Button onClick={onClose}>Đóng</Button>
       </div>
 
-      {effects && (
-        <Alert tone="success" title="Đã duyệt">
-          <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "1.2em" }}>
-            {effects.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {done && (
+        <Alert tone="success" title={done.title}>
+          {done.items.length > 0 && (
+            <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "1.2em" }}>
+              {done.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
         </Alert>
       )}
 
-      <div className="detail__grid">
+      <div
+        className="detail__grid"
+        style={{ marginBottom: "var(--space-4)" }}
+      >
         <Item label="Trạng thái">
           <Badge tone={sellerTone(seller.status)}>{seller.status}</Badge>
         </Item>
@@ -264,6 +341,12 @@ function SellerPanel({
         <Item label="Email">{seller.email || "—"}</Item>
         <Item label="Điện thoại">{seller.phone || "—"}</Item>
         <Item label="Hoa hồng">{basisPoints(seller.commission_rate_bp)}</Item>
+        <Item label="Nhận tiền tại">
+          {seller.bank_code
+            ? `${seller.bank_code} ••••${seller.bank_account_last4 ?? ""}`
+            : "—"}
+        </Item>
+        <Item label="Chủ tài khoản">{seller.bank_account_holder || "—"}</Item>
         <Item label="Tài khoản ngân hàng">
           {seller.bank_account_verified ? (
             <Badge tone="success">Đã xác minh</Badge>
@@ -285,15 +368,44 @@ function SellerPanel({
         Xác minh tài khoản ngân hàng là bước bắt buộc trước khi seller bán
         được hàng — nêu rõ ở đây thay vì để người duyệt tự phát hiện sau.
       */}
-      {!seller.bank_account_verified && seller.seller_type !== "INTERNAL" && (
-        <Alert tone="warning" title="Chưa xác minh tài khoản ngân hàng">
-          Duyệt hồ sơ sẽ chuyển sang APPROVED nhưng seller **chưa bán được
-          hàng**. Sai tài khoản nghĩa là chuyển tiền nhầm người, rất khó thu
-          hồi.
+      {canApprove && !seller.bank_account_verified && (
+        <Alert tone="warning" title="Duyệt xong vẫn chưa bán được hàng">
+          Sau khi duyệt còn hai bước: tài chính xác minh tài khoản ngân hàng,
+          rồi kích hoạt gian hàng.
+        </Alert>
+      )}
+      {awaitingBank && (
+        <Alert tone="warning" title="Chờ xác minh tài khoản ngân hàng">
+          {isFinance
+            ? "Chuyển khoản thử và đối chiếu tên chủ tài khoản với tên pháp lý. Sai tài khoản nghĩa là chuyển tiền nhầm người, rất khó thu hồi."
+            : "Bộ phận tài chính cần xác minh trước khi kích hoạt được gian hàng."}
+        </Alert>
+      )}
+      {awaitingActivation && !isMerchandising && (
+        <Alert tone="info" title="Chờ kích hoạt">
+          Tài khoản đã xác minh. Bộ phận hàng hóa sẽ kích hoạt gian hàng.
+        </Alert>
+      )}
+      {account && (
+        <Alert tone="info" title="Số tài khoản nhận tiền">
+          {account.bank_code}{" "}
+          <span className="mono">{account.account_number}</span>
+          {" — "}
+          {account.account_holder}
         </Alert>
       )}
 
       <div className="actions" style={{ marginTop: "var(--space-6)" }}>
+        {canSubmit && (
+          <Button
+            variant="primary"
+            loading={submitting}
+            onClick={() => void onSubmitReview()}
+          >
+            Chuyển sang chờ duyệt
+          </Button>
+        )}
+
         {canApprove && (
           <>
             <Field label="Tỷ lệ hoa hồng (phần vạn)" htmlFor="rate">
@@ -315,16 +427,37 @@ function SellerPanel({
           </>
         )}
 
+        {awaitingBank && isFinance && (
+          <>
+            <Button onClick={() => openDialog("reveal")}>
+              Xem số tài khoản
+            </Button>
+            <Button variant="primary" onClick={() => openDialog("verify")}>
+              Xác nhận đã xác minh
+            </Button>
+          </>
+        )}
+
+        {awaitingActivation && isMerchandising && (
+          <Button
+            variant="primary"
+            loading={submitting}
+            onClick={() => void onActivate()}
+          >
+            Kích hoạt gian hàng
+          </Button>
+        )}
+
         {canSuspend && (
-          <Button variant="danger" onClick={() => setSuspendOpen(true)}>
+          <Button variant="danger" onClick={() => openDialog("suspend")}>
             Đình chỉ
           </Button>
         )}
       </div>
 
       <ReasonDialog
-        open={suspendOpen}
-        onOpenChange={setSuspendOpen}
+        open={dialog === "suspend"}
+        onOpenChange={(open) => openDialog(open ? "suspend" : null)}
         title={`Đình chỉ ${seller.name}`}
         warning="Toàn bộ offer của nhà bán này sẽ bị ẩn khỏi sàn."
         impact={
@@ -336,7 +469,30 @@ function SellerPanel({
         confirmLabel="Xác nhận đình chỉ"
         submitting={submitting}
         serverError={dialogError}
-        onConfirm={(reason) => void onSuspend(reason)}
+        onConfirm={(reason) => void onDialogConfirm(reason)}
+      />
+      <ReasonDialog
+        open={dialog === "reveal"}
+        onOpenChange={(open) => openDialog(open ? "reveal" : null)}
+        title="Xem số tài khoản đầy đủ"
+        impact="Lần xem này được ghi vào nhật ký thao tác kèm lý do."
+        confirmLabel="Xem số tài khoản"
+        confirmTone="primary"
+        submitting={submitting}
+        serverError={dialogError}
+        onConfirm={(reason) => void onDialogConfirm(reason)}
+      />
+      <ReasonDialog
+        open={dialog === "verify"}
+        onOpenChange={(open) => openDialog(open ? "verify" : null)}
+        title={`Xác nhận tài khoản của ${seller.name}`}
+        warning="Tiền chi trả sẽ đi theo tài khoản này."
+        impact="Nêu đã xác minh bằng cách nào, ví dụ: chuyển thử 1.000đ ngày 23/12, tên người nhận khớp."
+        confirmLabel="Xác nhận đã xác minh"
+        confirmTone="primary"
+        submitting={submitting}
+        serverError={dialogError}
+        onConfirm={(reason) => void onDialogConfirm(reason)}
       />
     </div>
   );
