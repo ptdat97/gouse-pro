@@ -285,6 +285,40 @@ func NewPayoutEntry(
 	})
 }
 
+// NewSettlementPaidEntry ghi tiền đã chuyển cho nhà bán theo một đợt đối soát.
+//
+//	DEBIT   SELLER_AVAILABLE   hết phần rút được đã chi
+//	CREDIT  PLATFORM_CASH      tiền rời nền tảng
+//
+// Trừ RÚT ĐƯỢC chứ không trừ ĐANG CHỜ: đợt đối soát gom từ các bút toán
+// `SELLER_RELEASE`, tức tiền đã rời tài khoản đang chờ rồi. Phần khấu trừ nợ
+// cũng đã ghi lúc lập đợt, nên ở đây chỉ còn số THỰC CHI.
+func NewSettlementPaidEntry(d *Settlement, by string, now time.Time) (*LedgerEntry, error) {
+	return NewLedgerEntry(NewEntryParams{
+		Type:          EntryPayout,
+		ReferenceType: "SETTLEMENT",
+		ReferenceID:   d.ID(),
+		Description:   "Đã chuyển tiền đợt đối soát cho nhà bán",
+		Lines: []Line{
+			{
+				Account:     Account{Type: AccountSellerAvailable, OwnerID: d.SellerID()},
+				Direction:   Debit,
+				Amount:      d.Net(),
+				Description: "Đã chi trả nhà bán",
+			},
+			{
+				Account:     Account{Type: AccountPlatformCash},
+				Direction:   Credit,
+				Amount:      d.Net(),
+				Description: "Tiền chuyển ra khỏi nền tảng",
+			},
+		},
+		IdempotencyKey: "settlement-paid:" + d.ID().String(),
+		CreatedBy:      by,
+		Now:            now,
+	})
+}
+
 // NewAdjustmentEntry dựng bút toán ĐIỀU CHỈNH khi phát hiện ghi sai.
 //
 // Đây là cách DUY NHẤT sửa sai trong sổ cái bất biến. Ví dụ (ADR-0008):

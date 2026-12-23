@@ -51,8 +51,8 @@ type AuditRecorder interface {
 	// báo cáo kiểm toán không phân biệt được hai rủi ro khác hẳn nhau.
 	RecordSettlementSigned(ctx context.Context, in SettlementSignRecord) error
 
-	// RecordRefundApproved ghi việc duyệt hoàn tiền cho khách.
-	RecordRefundApproved(ctx context.Context, in RefundApprovalRecord) error
+	// RecordRefundSigned ghi việc KÝ một bước hoàn tiền cho khách.
+	RecordRefundSigned(ctx context.Context, in RefundSignRecord) error
 }
 
 // SettlementSignRecord là dữ liệu ghi vào nhật ký khi ký một bước.
@@ -655,12 +655,14 @@ type SettlementRepository interface {
 		build func(pendingDebt money.Money) (*domain.Settlement, *domain.LedgerEntry, error),
 	) error
 
-	// SaveWithAudit ghi trạng thái mới và chạy `fn` trong CÙNG một giao dịch.
+	// SaveWithAudit ghi trạng thái mới, `entry` (nil = bước này không đụng sổ
+	// cái) và chạy `fn` trong CÙNG một giao dịch.
 	//
 	// Hai bước của vòng đời đợt đối soát là hai bước duy nhất biến một con
 	// số tính được thành TIỀN RỜI nền tảng, nên vết kiểm toán không được
 	// phép ghi rời — xem `postgres.SettlementStore.SaveWithAudit`.
-	SaveWithAudit(ctx context.Context, d *domain.Settlement, fn domain.TxFunc) error
+	SaveWithAudit(ctx context.Context, d *domain.Settlement,
+		entry *domain.LedgerEntry, fn domain.TxFunc) error
 
 	FindByID(ctx context.Context, id ids.ID) (*domain.Settlement, error)
 	BySeller(ctx context.Context, sellerID ids.ID, limit int) ([]*domain.Settlement, error)

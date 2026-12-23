@@ -33,7 +33,7 @@ func RefundRequestsForTx(tx pgx.Tx) *RefundRequestStore {
 
 const refundRequestCols = `
 	id, order_id, order_number, seller_id, amount, currency, status,
-	approved_at, approved_by, created_at, updated_at, version`
+	approved_at, approved_by, paid_at, paid_by, created_at, updated_at, version`
 
 // Create ghi yêu cầu mới. Trùng (đơn, nhà bán) là LỖI, không bỏ qua im lặng:
 // dispatcher đã chặn event phát lại, nên trùng ở đây nghĩa là một gói bị tính
@@ -41,10 +41,11 @@ const refundRequestCols = `
 func (s *RefundRequestStore) Create(ctx context.Context, r *domain.RefundRequest) error {
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO refund_request (`+refundRequestCols+`)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		r.ID.String(), r.OrderID.String(), r.OrderNumber, r.SellerID.String(),
 		r.Amount.Amount(), string(r.Amount.Currency()), string(r.Status),
 		nullTime(r.ApprovedAt), r.ApprovedBy.String(),
+		nullTime(r.PaidAt), r.PaidBy.String(),
 		r.CreatedAt, r.UpdatedAt, r.Version)
 	if err != nil {
 		return fmt.Errorf("payment: ghi yêu cầu hoàn tiền: %w", err)
@@ -92,16 +93,16 @@ func (s *RefundRequestStore) ListByStatus(
 	return out, rows.Err()
 }
 
-// ApproveWithEntry ghi trạng thái, bút toán và vết kiểm toán cùng lúc.
+// SaveWithEntry ghi trạng thái, bút toán và vết kiểm toán cùng lúc.
 //
-// `status = 'PENDING' AND version` là chốt chặn thật cho hai người bấm cùng
-// lúc: lượt sau không khớp dòng nào, nhận ErrVersionConflict và không ghi gì.
-func (s *RefundRequestStore) ApproveWithEntry(
+// `version` là chốt chặn thật cho hai người bấm cùng lúc: lượt sau không khớp
+// dòng nào, nhận ErrVersionConflict và không ghi gì.
+func (s *RefundRequestStore) SaveWithEntry(
 	ctx context.Context, r *domain.RefundRequest,
 	entry *domain.LedgerEntry, fn domain.TxFunc,
 ) error {
 	if s.pool == nil {
-		return errors.New("payment: duyệt hoàn tiền phải tự mở giao dịch")
+		return errors.New("payment: ký hoàn tiền phải tự mở giao dịch")
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -112,12 +113,15 @@ func (s *RefundRequestStore) ApproveWithEntry(
 	tag, err := tx.Exec(ctx, `
 		UPDATE refund_request
 		   SET status = $2, approved_at = $3, approved_by = $4,
-		       updated_at = $5, version = version + 1
-		 WHERE id = $1 AND version = $6 AND status = 'PENDING'`,
-		r.ID.String(), string(r.Status), r.ApprovedAt, r.ApprovedBy.String(),
+		       paid_at = $5, paid_by = $6,
+		       updated_at = $7, version = version + 1
+		 WHERE id = $1 AND version = $8`,
+		r.ID.String(), string(r.Status),
+		nullTime(r.ApprovedAt), r.ApprovedBy.String(),
+		nullTime(r.PaidAt), r.PaidBy.String(),
 		r.UpdatedAt, r.Version)
 	if err != nil {
-		return fmt.Errorf("payment: duyệt yêu cầu hoàn tiền: %w", err)
+		return fmt.Errorf("payment: ghi trạng thái yêu cầu hoàn tiền: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return domain.ErrVersionConflict
@@ -133,14 +137,15 @@ func (s *RefundRequestStore) ApproveWithEntry(
 
 func scanRefundRequest(row pgx.Row) (*domain.RefundRequest, error) {
 	var (
-		r                          domain.RefundRequest
-		id, orderID, sellerID      string
-		currency, status, approver string
-		amount                     int64
-		approvedAt                 *time.Time
+		r                     domain.RefundRequest
+		id, orderID, sellerID string
+		currency, status      string
+		approver, payer       string
+		amount                int64
+		approvedAt, paidAt    *time.Time
 	)
 	if err := row.Scan(&id, &orderID, &r.OrderNumber, &sellerID, &amount,
-		&currency, &status, &approvedAt, &approver,
+		&currency, &status, &approvedAt, &approver, &paidAt, &payer,
 		&r.CreatedAt, &r.UpdatedAt, &r.Version); err != nil {
 		return nil, err
 	}
@@ -151,5 +156,6 @@ func scanRefundRequest(row pgx.Row) (*domain.RefundRequest, error) {
 	r.ID, r.OrderID, r.SellerID = ids.ID(id), ids.ID(orderID), ids.ID(sellerID)
 	r.Amount, r.Status = m, domain.RefundRequestStatus(status)
 	r.ApprovedAt, r.ApprovedBy = deref(approvedAt), ids.ID(approver)
+	r.PaidAt, r.PaidBy = deref(paidAt), ids.ID(payer)
 	return &r, nil
 }

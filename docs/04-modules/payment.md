@@ -323,6 +323,13 @@ cổng chi trả tự động, bước này thành bên NHẬN webhook của c�
 nút người bấm — và hàng rào trạng thái cùng vết kiểm toán không phải viết
 lại.
 
+**`mark-paid` CÓ ghi sổ**, cùng giao dịch với trạng thái (P3-100):
+
+```text
+DEBIT   SELLER_AVAILABLE   thực chi
+CREDIT  PLATFORM_CASH      thực chi
+```
+
 **Người ký lưu TRÊN đợt** (`confirmed_by` / `paid_by`), không chỉ trong
 `audit_log`. Hai nguồn này không phải hai nguồn sự thật: audit ghi SỰ KIỆN
 (ai gọi API nào, lúc nào), cột ghi TRẠNG THÁI (đợt này do ai ký). Câu "ai ký
@@ -404,6 +411,11 @@ order.line_cancelled
                        APPROVED
                        DEBIT   ACCOUNTS_RECEIVABLE
                        CREDIT  CUSTOMER_REFUND_PAYABLE
+                          │  chuyển khoản ngoài hệ thống, rồi mark-paid
+                          ▼
+                       PAID
+                       DEBIT   CUSTOMER_REFUND_PAYABLE
+                       CREDIT  PLATFORM_CASH
 ```
 
 `order.line_cancelled` phát khi nhà bán hủy gói VÀ khi cả đơn bị hủy (một event
@@ -415,8 +427,9 @@ khách vẫn bị thu con số cũ. `order.paid` v2 ghi đủ tiền mặt đã 
 `CANCELLED` vẫn ghi mốc thu tiền nhưng không sống lại.
 
 Đơn chưa thu tiền (COD) không sinh yêu cầu. Mỗi nhà bán tối đa một yêu cầu mỗi
-đơn. Không có trạng thái "từ chối": khoản này luôn phải trả. **Duyệt KHÔNG
-chuyển tiền** — việc chuyển xảy ra ngoài hệ thống và chưa có bước ghi nhận.
+đơn. Không có trạng thái "từ chối": khoản này luôn phải trả. **Cả hai
+bước KHÔNG chuyển tiền** — việc chuyển xảy ra ngoài hệ thống, `mark-paid` ghi
+nhận nó.
 
 Màn hình: `apps/admin/refund-requests`.
 

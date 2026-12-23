@@ -369,7 +369,8 @@ func deref(t *time.Time) time.Time {
 // Kiểm phiên bản của `ghi` vẫn là chốt chặn thật cho hai người bấm cùng lúc:
 // lượt thứ hai thấy `ErrVersionConflict` và không ghi gì.
 func (s *SettlementStore) SaveWithAudit(
-	ctx context.Context, d *domain.Settlement, fn domain.TxFunc,
+	ctx context.Context, d *domain.Settlement,
+	entry *domain.LedgerEntry, fn domain.TxFunc,
 ) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -379,6 +380,12 @@ func (s *SettlementStore) SaveWithAudit(
 
 	if err := s.writeEntry(ctx, tx, d); err != nil {
 		return err
+	}
+
+	if entry != nil {
+		if err := LedgerForTx(tx).Append(ctx, entry); err != nil {
+			return err
+		}
 	}
 
 	if fn != nil {

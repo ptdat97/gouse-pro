@@ -62,6 +62,8 @@ func pathsNeedingAuth() []struct {
 		{http.MethodGet, "/api/v1/admin/refund-requests"},
 		{http.MethodPost,
 			"/api/v1/admin/refund-requests/rfr_01J9XABC123DEF456GHJKMNPQR/approve"},
+		{http.MethodPost,
+			"/api/v1/admin/refund-requests/rfr_01J9XABC123DEF456GHJKMNPQR/mark-paid"},
 		{http.MethodPost, "/api/v1/admin/orders/ord_01J9XABC123DEF456GHJKMNPQR/cancel"},
 		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/submit-review"},
 		{http.MethodPost, "/api/v1/admin/sellers/sel_01J9XABC123DEF456GHJKMNPQR/approve"},

@@ -8542,7 +8542,7 @@ màn hình trên trình duyệt.
 
 - Đơn ĐÃ kẹt trước bản này không tự gỡ: gói đã xong thì không phát tiến độ
   nữa.
-- Duyệt mới ghi khoản phải trả; chưa có bước ghi nhận đã chuyển tiền.
+- Bước ghi nhận đã chuyển tiền: làm ở P3-100.
 - `tax_amount` của đơn giữ con số lúc đặt, chưa giảm theo phần bị hủy.
 
 ---
@@ -8635,6 +8635,39 @@ khóa bảng để dựng đúng thời điểm nguy hiểm.
 
 - Chưa gửi được ảnh hàng lỗi.
 - Yêu cầu trùng có từ trước bản này không tự gộp.
+
+### P3-100 — ĐÃ LÀM 23/12/2026 — tiền rời nền tảng mà sổ cái không biết
+
+Định làm bước cuối của P3-96 thì thấy cùng lỗ hổng ở đường trả nhà bán:
+
+```text
+đợt đối soát → PAID     chỉ đổi trạng thái, KHÔNG bút toán: số dư rút được
+                        của nhà bán không giảm, tiền mặt nền tảng ghi dư
+hoàn tiền → APPROVED    hết đường: khoản phải trả khách treo mãi
+```
+
+Cùng dạng với P3-71: một phép trừ chỉ có thật khi nó là bút toán.
+
+**Đã làm:**
+
+- `mark-paid` của đợt đối soát ghi `SELLER_AVAILABLE → PLATFORM_CASH` trong
+  cùng giao dịch.
+- Hoàn tiền có bước `APPROVED → PAID` (`markRefundPaid`, migration `000069`),
+  ghi `CUSTOMER_REFUND_PAYABLE → PLATFORM_CASH`, lưu người ký và vết kiểm toán.
+- Màn hình "Hoàn tiền khách": lọc "Chờ chuyển tiền" / "Đã chuyển", nút ghi nhận.
+
+**Kiểm chứng:** `make check` xanh với Postgres thật · 86 bài web · bấm cả hai
+bước trên trình duyệt với API thật · năm phép phá đều đỏ, gồm hai người bấm
+cùng lúc.
+
+**Giới hạn:**
+
+- Đợt đã `PAID` TRƯỚC bản này không tự có bút toán; phải điều chỉnh tay.
+  Database phát triển không có đợt nào như vậy.
+- **Còn mở:** tiền hoàn cho hàng TRẢ LẠI (`returns`) cũng dừng ở
+  `CUSTOMER_REFUND_PAYABLE`, chưa có danh sách chờ chuyển hay bước ghi nhận.
+- `payment.RecordPayout` không ai gọi và trừ `SELLER_PAYABLE`, sai tài khoản so
+  với đường đối soát. Đừng nối nó vào mà chưa sửa: nhà bán sẽ bị trừ hai lần.
 
 ---
 

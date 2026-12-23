@@ -1939,6 +1939,7 @@ export interface paths {
          *
          *     Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống
          *     (chuyển khoản ngân hàng), và endpoint này ghi nhận rằng nó đã xảy ra.
+         *     Bút toán giảm số dư rút được của nhà bán ghi trong cùng giao dịch.
          *
          *     Phân biệt ấy quan trọng: nếu một ngày có cổng chi trả tự động, bước này
          *     thành bên NHẬN webhook của cổng ấy thay vì một nút người bấm — và hàng
@@ -2000,7 +2001,8 @@ export interface paths {
          * @description Chuyển yêu cầu `PENDING` → `APPROVED` và ghi khoản phải trả khách vào sổ
          *     cái, trong cùng một giao dịch với vết kiểm toán.
          *
-         *     Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống.
+         *     Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống,
+         *     rồi ghi nhận bằng `markRefundPaid`.
          *
          *     `409 CONFLICT` khi yêu cầu đã được duyệt.
          *
@@ -2008,6 +2010,34 @@ export interface paths {
          *     tự, `Idempotency-Key`. Người duyệt lấy TỪ TOKEN.
          */
         post: operations["approveRefundRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refund-requests/{refund_request_id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi nhận đã chuyển tiền hoàn cho khách
+         * @description Chuyển yêu cầu `APPROVED` → `PAID` và ghi bút toán tiền ra khỏi nền
+         *     tảng, trong cùng một giao dịch với vết kiểm toán.
+         *
+         *     Endpoint này **KHÔNG chuyển tiền**: gọi nó SAU khi đã chuyển khoản.
+         *
+         *     `409 CONFLICT` khi yêu cầu không ở `APPROVED`.
+         *
+         *     Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`, `reason` tối thiểu 20 ký
+         *     tự, `Idempotency-Key`. Người ký lấy TỪ TOKEN.
+         */
+        post: operations["markRefundPaid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3892,11 +3922,14 @@ export interface components {
              */
             amount: components["schemas"]["Money"];
             /** @enum {string} */
-            status: "PENDING" | "APPROVED";
+            status: "PENDING" | "APPROVED" | "PAID";
             created_at: components["schemas"]["Timestamp"];
             approved_at?: components["schemas"]["Timestamp"];
             /** @description Người duyệt. Vắng mặt khi chưa duyệt. */
             approved_by?: string;
+            paid_at?: components["schemas"]["Timestamp"];
+            /** @description Người ghi nhận đã chuyển tiền. Vắng mặt khi chưa chuyển. */
+            paid_by?: string;
         };
         /**
          * @description Đề xuất bổ sung hàng — ví dụ điển hình của **phần mềm hỗ trợ ra quyết định**,
@@ -8847,7 +8880,7 @@ export interface operations {
                 /** @description Số bản ghi tối đa mỗi trang. */
                 limit?: components["parameters"]["Limit"];
                 /** @description Thiếu tham số = mọi trạng thái. */
-                status?: "PENDING" | "APPROVED";
+                status?: "PENDING" | "APPROVED" | "PAID";
             };
             header?: never;
             path?: never;
@@ -8897,6 +8930,50 @@ export interface operations {
         };
         responses: {
             /** @description Đã duyệt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        refund_request: components["schemas"]["RefundRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    markRefundPaid: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                refund_request_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementSignRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã ghi nhận chuyển tiền */
             200: {
                 headers: {
                     [name: string]: unknown;

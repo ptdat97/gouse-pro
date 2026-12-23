@@ -1052,6 +1052,9 @@ func RegisterRoutes(
 			mux.Handle(
 				"POST /api/v1/admin/refund-requests/{refund_request_id}/approve",
 				authedFinance)
+			mux.Handle(
+				"POST /api/v1/admin/refund-requests/{refund_request_id}/mark-paid",
+				authedFinance)
 		}
 
 		// Đơn hàng: ADMIN và OPS_SUPPORT (admin.md mục 2 — hỗ trợ khách).

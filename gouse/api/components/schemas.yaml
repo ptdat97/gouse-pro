@@ -1191,7 +1191,7 @@ RefundRequest:
         Gồm cả phí vận chuyển của gói không được giao.
     status:
       type: string
-      enum: [PENDING, APPROVED]
+      enum: [PENDING, APPROVED, PAID]
     created_at:
       $ref: './common.yaml#/schemas/Timestamp'
     approved_at:
@@ -1199,6 +1199,11 @@ RefundRequest:
     approved_by:
       type: string
       description: Người duyệt. Vắng mặt khi chưa duyệt.
+    paid_at:
+      $ref: './common.yaml#/schemas/Timestamp'
+    paid_by:
+      type: string
+      description: Người ghi nhận đã chuyển tiền. Vắng mặt khi chưa chuyển.
 
 Settlement:
   type: object

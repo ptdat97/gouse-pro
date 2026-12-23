@@ -57,8 +57,8 @@ type SignSettlementInput struct {
 func (s *Service) ConfirmSettlement(
 	ctx context.Context, in SignSettlementInput) (*domain.Settlement, error) {
 	return s.signSettlement(ctx, in, "confirm",
-		func(d *domain.Settlement) error {
-			return d.Confirm(in.SignedBy, s.clock.Now())
+		func(d *domain.Settlement) (*domain.LedgerEntry, error) {
+			return nil, d.Confirm(in.SignedBy, s.clock.Now())
 		})
 }
 
@@ -70,11 +70,18 @@ func (s *Service) ConfirmSettlement(
 // Phân biệt ấy quan trọng: nếu một ngày có cổng chi trả tự động, bước này
 // thành bên NHẬN webhook của cổng ấy thay vì một nút người bấm — và hàng rào
 // trạng thái cùng vết kiểm toán ở đây không phải viết lại.
+//
+// Bút toán tiền ra ghi CÙNG lúc. Tới 23/12/2026 bước này chỉ đổi trạng thái:
+// đợt đã trả mà số dư rút được của nhà bán không giảm (P3-100).
 func (s *Service) MarkSettlementPaid(
 	ctx context.Context, in SignSettlementInput) (*domain.Settlement, error) {
 	return s.signSettlement(ctx, in, "mark_paid",
-		func(d *domain.Settlement) error {
-			return d.MarkPaid(in.SignedBy, s.clock.Now())
+		func(d *domain.Settlement) (*domain.LedgerEntry, error) {
+			now := s.clock.Now()
+			if err := d.MarkPaid(in.SignedBy, now); err != nil {
+				return nil, err
+			}
+			return domain.NewSettlementPaidEntry(d, in.SignedBy.String(), now)
 		})
 }
 
@@ -84,7 +91,7 @@ func (s *Service) MarkSettlementPaid(
 // lệch nhau ở phần đọc, kiểm và ghi vết — và phần ấy là phần dễ sai.
 func (s *Service) signSettlement(
 	ctx context.Context, in SignSettlementInput, step string,
-	statusChanged func(*domain.Settlement) error,
+	sign func(*domain.Settlement) (*domain.LedgerEntry, error),
 ) (*domain.Settlement, error) {
 	if s.settlements == nil {
 		return nil, errors.New("payment: chưa nối kho đợt đối soát")
@@ -107,11 +114,12 @@ func (s *Service) signSettlement(
 	if err != nil {
 		return nil, err
 	}
-	if err := statusChanged(d); err != nil {
+	entry, err := sign(d)
+	if err != nil {
 		return nil, err
 	}
 
-	err = s.settlements.SaveWithAudit(ctx, d, func(txCtx context.Context) error {
+	err = s.settlements.SaveWithAudit(ctx, d, entry, func(txCtx context.Context) error {
 		return s.audit.RecordSettlementSigned(txCtx, SettlementSignRecord{
 			SettlementID: d.ID(),
 			SellerID:     d.SellerID(),

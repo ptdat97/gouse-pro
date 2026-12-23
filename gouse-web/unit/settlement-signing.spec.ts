@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { settlementTone } from "../apps/admin/src/lib/status";
+import { refundRequestTone, settlementTone } from "../apps/admin/src/lib/status";
 
 /**
  * Màn hình KÝ đợt đối soát — đường tiền RA nhà bán.
@@ -26,6 +26,12 @@ test("DRAFT là trạng thái CẦN NGƯỜI LÀM GÌ, không phải trung tính
 test("PAID là xong, CONFIRMED là đang chờ bước hai", () => {
   expect(settlementTone("PAID")).toBe("success");
   expect(settlementTone("CONFIRMED")).toBe("info");
+});
+
+test("hoàn tiền khách: duyệt rồi vẫn CHƯA xong, chuyển tiền mới xong", () => {
+  expect(refundRequestTone("PENDING")).toBe("warning");
+  expect(refundRequestTone("APPROVED")).toBe("info");
+  expect(refundRequestTone("PAID")).toBe("success");
 });
 
 test("trạng thái LẠ rơi về trung tính, không làm crash", () => {

@@ -99,20 +99,21 @@ func (a *auditRecorder) RecordSettlementSigned(
 	})
 }
 
-// RecordRefundApproved ghi vết việc duyệt hoàn tiền, trong giao dịch đã ghi bút
+// RecordRefundSigned ghi vết việc ký một bước hoàn tiền (`refund.approve` /
+// `refund.mark_paid`), trong giao dịch đã ghi bút
 // toán. Cùng ràng buộc với RecordLedgerAdjustment.
-func (a *auditRecorder) RecordRefundApproved(
-	ctx context.Context, in application.RefundApprovalRecord,
+func (a *auditRecorder) RecordRefundSigned(
+	ctx context.Context, in application.RefundSignRecord,
 ) error {
 	tx, ok := paymentpg.TxFrom(ctx)
 	if !ok {
 		return errors.New(
-			"payment: ghi vết duyệt hoàn tiền ngoài giao dịch của kho lưu trữ")
+			"payment: ghi vết ký hoàn tiền ngoài giao dịch của kho lưu trữ")
 	}
 	return a.rec.WriteSensitive(ctx, tx, audit.Entry{
 		ActorType:    audit.ActorUser,
 		ActorID:      in.ActorID,
-		Action:       "refund.approve",
+		Action:       "refund." + in.Step,
 		ResourceType: audit.ResourceRefund,
 		ResourceID:   in.RefundRequestID.String(),
 		Reason:       in.Reason,

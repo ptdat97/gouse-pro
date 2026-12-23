@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
 	"github.com/fashion-commerce/platform/internal/kernel/money"
@@ -18,9 +19,9 @@ type RefundRequestRepository interface {
 	// ListByStatus trả yêu cầu của MỌI đơn; `status` rỗng = mọi trạng thái.
 	ListByStatus(ctx context.Context, status string, limit int) ([]*domain.RefundRequest, error)
 
-	// ApproveWithEntry ghi trạng thái, bút toán và vết kiểm toán trong CÙNG
+	// SaveWithEntry ghi trạng thái, bút toán và vết kiểm toán trong CÙNG
 	// một giao dịch.
-	ApproveWithEntry(ctx context.Context, r *domain.RefundRequest,
+	SaveWithEntry(ctx context.Context, r *domain.RefundRequest,
 		entry *domain.LedgerEntry, fn domain.TxFunc) error
 }
 
@@ -150,7 +151,8 @@ func (s *Service) ListRefundRequests(
 		return nil, errors.New("payment: chưa nối kho yêu cầu hoàn tiền")
 	}
 	switch status {
-	case "", string(domain.RefundRequestPending), string(domain.RefundRequestApproved):
+	case "", string(domain.RefundRequestPending), string(domain.RefundRequestApproved),
+		string(domain.RefundRequestPaid):
 	default:
 		// Trạng thái lạ trả RỖNG, không trả tất cả — cùng quy tắc với
 		// ListSettlementsForAdmin.
@@ -159,21 +161,26 @@ func (s *Service) ListRefundRequests(
 	return s.refunds.ListByStatus(ctx, status, limit)
 }
 
-// ApproveRefundInput là dữ liệu duyệt một yêu cầu hoàn tiền.
-type ApproveRefundInput struct {
+// SignRefundInput là dữ liệu ký một bước hoàn tiền.
+type SignRefundInput struct {
 	RefundRequestID ids.ID
-	ApprovedBy      ids.ID
+
+	// SignedBy là người bấm. BẮT BUỘC.
+	SignedBy ids.ID
 
 	// Reason BẮT BUỘC, tối thiểu 20 ký tự — `audit.WriteSensitive` kiểm.
 	Reason    string
 	RequestID string
 }
 
-// RefundApprovalRecord là dữ liệu ghi vào nhật ký khi duyệt hoàn tiền.
-type RefundApprovalRecord struct {
+// RefundSignRecord là dữ liệu ghi vào nhật ký khi ký một bước hoàn tiền.
+type RefundSignRecord struct {
 	RefundRequestID ids.ID
 	OrderID         ids.ID
 	SellerID        ids.ID
+
+	// Step là "approve" hoặc "mark_paid".
+	Step string
 
 	ActorID   string
 	Reason    string
@@ -185,10 +192,29 @@ type RefundApprovalRecord struct {
 
 // ApproveRefund duyệt hoàn tiền và ghi khoản phải trả khách vào sổ cái.
 //
-// KHÔNG chuyển tiền: việc chuyển xảy ra ngoài hệ thống, giống bước hoàn của
-// `returns`. Duyệt lại một yêu cầu đã duyệt trả ErrInvalidStatus.
+// KHÔNG chuyển tiền: việc chuyển xảy ra ngoài hệ thống, và MarkRefundPaid ghi
+// nhận nó. Duyệt lại một yêu cầu đã duyệt trả ErrInvalidStatus.
 func (s *Service) ApproveRefund(
-	ctx context.Context, in ApproveRefundInput,
+	ctx context.Context, in SignRefundInput,
+) (*domain.RefundRequest, error) {
+	return s.signRefund(ctx, in, "approve",
+		(*domain.RefundRequest).Approve, domain.NewRefundApprovedEntry)
+}
+
+// MarkRefundPaid ghi nhận tiền đã chuyển cho khách và đóng khoản phải trả.
+func (s *Service) MarkRefundPaid(
+	ctx context.Context, in SignRefundInput,
+) (*domain.RefundRequest, error) {
+	return s.signRefund(ctx, in, "mark_paid",
+		(*domain.RefundRequest).MarkPaid, domain.NewRefundPaidEntry)
+}
+
+// signRefund là phần chung của hai bước: đổi trạng thái, ghi sổ và ghi vết
+// trong CÙNG một giao dịch.
+func (s *Service) signRefund(
+	ctx context.Context, in SignRefundInput, step string,
+	sign func(*domain.RefundRequest, ids.ID, time.Time) error,
+	newEntry func(*domain.RefundRequest, string, time.Time) (*domain.LedgerEntry, error),
 ) (*domain.RefundRequest, error) {
 	if s.refunds == nil {
 		return nil, errors.New("payment: chưa nối kho yêu cầu hoàn tiền")
@@ -196,8 +222,8 @@ func (s *Service) ApproveRefund(
 	if s.audit == nil {
 		// Thất bại theo hướng ĐÓNG, cùng lý do với signSettlement.
 		return nil, errors.New(
-			"payment: chưa nối nhật ký kiểm toán — không duyệt hoàn tiền " +
-				"mà không ghi được ai duyệt")
+			"payment: chưa nối nhật ký kiểm toán — không ký hoàn tiền " +
+				"mà không ghi được ai ký")
 	}
 
 	r, err := s.refunds.FindByID(ctx, in.RefundRequestID)
@@ -205,24 +231,25 @@ func (s *Service) ApproveRefund(
 		return nil, err
 	}
 	now := s.clock.Now()
-	if err := r.Approve(in.ApprovedBy, now); err != nil {
+	if err := sign(r, in.SignedBy, now); err != nil {
 		return nil, err
 	}
-	entry, err := domain.NewRefundApprovedEntry(r, in.ApprovedBy.String(), now)
+	entry, err := newEntry(r, in.SignedBy.String(), now)
 	if err != nil {
 		return nil, err
 	}
 
-	err = s.refunds.ApproveWithEntry(ctx, r, entry, func(txCtx context.Context) error {
-		return s.audit.RecordRefundApproved(txCtx, RefundApprovalRecord{
+	err = s.refunds.SaveWithEntry(ctx, r, entry, func(txCtx context.Context) error {
+		return s.audit.RecordRefundSigned(txCtx, RefundSignRecord{
 			RefundRequestID: r.ID, OrderID: r.OrderID, SellerID: r.SellerID,
-			ActorID: in.ApprovedBy.String(), Reason: in.Reason,
+			Step: step, ActorID: in.SignedBy.String(), Reason: in.Reason,
 			RequestID: in.RequestID,
 			Amount:    r.Amount.Amount(), Currency: string(r.Amount.Currency()),
 		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("payment: duyệt hoàn tiền %s: %w", in.RefundRequestID, err)
+		return nil, fmt.Errorf("payment: ký hoàn tiền %s (%s): %w",
+			in.RefundRequestID, step, err)
 	}
 	return r, nil
 }

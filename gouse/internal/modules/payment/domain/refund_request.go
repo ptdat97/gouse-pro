@@ -15,6 +15,7 @@ type RefundRequestStatus string
 const (
 	RefundRequestPending  RefundRequestStatus = "PENDING"
 	RefundRequestApproved RefundRequestStatus = "APPROVED"
+	RefundRequestPaid     RefundRequestStatus = "PAID"
 )
 
 // ErrRefundRequestNotFound khi không có yêu cầu hoàn tiền này.
@@ -39,6 +40,9 @@ type RefundRequest struct {
 
 	ApprovedAt time.Time
 	ApprovedBy ids.ID
+
+	PaidAt time.Time
+	PaidBy ids.ID
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -77,6 +81,53 @@ func (r *RefundRequest) Approve(by ids.ID, now time.Time) error {
 	r.ApprovedAt = now
 	r.UpdatedAt = now
 	return nil
+}
+
+// MarkPaid ghi nhận tiền ĐÃ chuyển cho khách. Phải duyệt trước.
+//
+// Người duyệt được phép tự ký bước này, cùng lựa chọn với `Settlement.MarkPaid`.
+func (r *RefundRequest) MarkPaid(by ids.ID, now time.Time) error {
+	if by.IsZero() {
+		return ErrMissingSigner
+	}
+	if r.Status != RefundRequestApproved {
+		return ErrInvalidStatus
+	}
+	r.Status = RefundRequestPaid
+	r.PaidBy = by
+	r.PaidAt = now
+	r.UpdatedAt = now
+	return nil
+}
+
+// NewRefundPaidEntry đóng khoản phải trả khách khi tiền đã chuyển.
+//
+//	DEBIT   CUSTOMER_REFUND_PAYABLE   hết nợ khách
+//	CREDIT  PLATFORM_CASH             tiền rời nền tảng
+func NewRefundPaidEntry(r *RefundRequest, by string, now time.Time) (*LedgerEntry, error) {
+	return NewLedgerEntry(NewEntryParams{
+		Type:          EntryPayout,
+		ReferenceType: "refund_request",
+		ReferenceID:   r.ID,
+		Description:   "Đã chuyển tiền hoàn cho khách của đơn " + r.OrderNumber,
+		Lines: []Line{
+			{
+				Account:     Account{Type: AccountCustomerRefundPayable, OwnerID: r.OrderID},
+				Direction:   Debit,
+				Amount:      r.Amount,
+				Description: "Đã hoàn tiền khách",
+			},
+			{
+				Account:     Account{Type: AccountPlatformCash},
+				Direction:   Credit,
+				Amount:      r.Amount,
+				Description: "Tiền chuyển ra khỏi nền tảng",
+			},
+		},
+		IdempotencyKey: "refund-paid:" + r.ID.String(),
+		CreatedBy:      by,
+		Now:            now,
+	})
 }
 
 // NewRefundApprovedEntry ghi nghĩa vụ hoàn tiền khi yêu cầu được duyệt.

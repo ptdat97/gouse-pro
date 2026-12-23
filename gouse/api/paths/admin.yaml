@@ -1736,6 +1736,7 @@ settlement_mark_paid:
 
       Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống
       (chuyển khoản ngân hàng), và endpoint này ghi nhận rằng nó đã xảy ra.
+      Bút toán giảm số dư rút được của nhà bán ghi trong cùng giao dịch.
 
       Phân biệt ấy quan trọng: nếu một ngày có cổng chi trả tự động, bước này
       thành bên NHẬN webhook của cổng ấy thay vì một nút người bấm — và hàng
@@ -1813,7 +1814,7 @@ refund_requests:
         description: Thiếu tham số = mọi trạng thái.
         schema:
           type: string
-          enum: [PENDING, APPROVED]
+          enum: [PENDING, APPROVED, PAID]
     responses:
       '200':
         description: Danh sách yêu cầu, mới nhất trước
@@ -1840,7 +1841,8 @@ refund_request_approve:
       Chuyển yêu cầu `PENDING` → `APPROVED` và ghi khoản phải trả khách vào sổ
       cái, trong cùng một giao dịch với vết kiểm toán.
 
-      Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống.
+      Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống,
+      rồi ghi nhận bằng `markRefundPaid`.
 
       `409 CONFLICT` khi yêu cầu đã được duyệt.
 
@@ -1865,6 +1867,58 @@ refund_request_approve:
     responses:
       '200':
         description: Đã duyệt
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refund_request]
+              properties:
+                refund_request:
+                  $ref: '../components/schemas.yaml#/RefundRequest'
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '401':
+        $ref: '../components/common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        $ref: '../components/common.yaml#/responses/Conflict'
+
+refund_request_mark_paid:
+  post:
+    tags: [Admin]
+    summary: Ghi nhận đã chuyển tiền hoàn cho khách
+    description: |
+      Chuyển yêu cầu `APPROVED` → `PAID` và ghi bút toán tiền ra khỏi nền
+      tảng, trong cùng một giao dịch với vết kiểm toán.
+
+      Endpoint này **KHÔNG chuyển tiền**: gọi nó SAU khi đã chuyển khoản.
+
+      `409 CONFLICT` khi yêu cầu không ở `APPROVED`.
+
+      Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`, `reason` tối thiểu 20 ký
+      tự, `Idempotency-Key`. Người ký lấy TỪ TOKEN.
+    operationId: markRefundPaid
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - name: refund_request_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SettlementSignRequest'
+    responses:
+      '200':
+        description: Đã ghi nhận chuyển tiền
         content:
           application/json:
             schema:

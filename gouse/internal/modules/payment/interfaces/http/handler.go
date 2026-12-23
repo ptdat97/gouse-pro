@@ -62,6 +62,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		http.HandlerFunc(h.listRefundRequests))
 	mux.Handle("POST /api/v1/admin/refund-requests/{refund_request_id}/approve",
 		http.HandlerFunc(h.approveRefundRequest))
+	mux.Handle("POST /api/v1/admin/refund-requests/{refund_request_id}/mark-paid",
+		http.HandlerFunc(h.markRefundPaid))
 }
 
 type amountJSON struct {

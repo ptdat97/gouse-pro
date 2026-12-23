@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -24,6 +25,8 @@ type refundRequestJSON struct {
 	CreatedAt   string     `json:"created_at"`
 	ApprovedAt  string     `json:"approved_at,omitempty"`
 	ApprovedBy  string     `json:"approved_by,omitempty"`
+	PaidAt      string     `json:"paid_at,omitempty"`
+	PaidBy      string     `json:"paid_by,omitempty"`
 }
 
 func toRefundRequestJSON(r *domain.RefundRequest) refundRequestJSON {
@@ -36,9 +39,13 @@ func toRefundRequestJSON(r *domain.RefundRequest) refundRequestJSON {
 		Status:     string(r.Status),
 		CreatedAt:  r.CreatedAt.UTC().Format(time.RFC3339),
 		ApprovedBy: r.ApprovedBy.String(),
+		PaidBy:     r.PaidBy.String(),
 	}
 	if !r.ApprovedAt.IsZero() {
 		out.ApprovedAt = r.ApprovedAt.UTC().Format(time.RFC3339)
+	}
+	if !r.PaidAt.IsZero() {
+		out.PaidAt = r.PaidAt.UTC().Format(time.RFC3339)
 	}
 	return out
 }
@@ -59,20 +66,33 @@ func (h *Handler) listRefundRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 // approveRefundRequest phục vụ POST .../refund-requests/{id}/approve.
+func (h *Handler) approveRefundRequest(w http.ResponseWriter, r *http.Request) {
+	h.signRefund(w, r, h.svc.ApproveRefund)
+}
+
+// markRefundPaid phục vụ POST .../refund-requests/{id}/mark-paid.
+func (h *Handler) markRefundPaid(w http.ResponseWriter, r *http.Request) {
+	h.signRefund(w, r, h.svc.MarkRefundPaid)
+}
+
+// signRefund là phần chung của hai bước ký hoàn tiền.
 //
 // Cùng bộ lớp bảo vệ với ký đợt đối soát (settlement_signing.go): người ký lấy từ
 // token, lý do bắt buộc, khóa idempotency, vết kiểm toán cùng giao dịch.
-func (h *Handler) approveRefundRequest(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) signRefund(
+	w http.ResponseWriter, r *http.Request,
+	sign func(context.Context, application.SignRefundInput) (*domain.RefundRequest, error),
+) {
 	ac, ok := httpserver.AuthContextFrom(r.Context())
 	if !ok {
 		h.log.ErrorContext(r.Context(),
-			"duyệt hoàn tiền chạy không qua Auth — kiểm tra nối dây")
+			"ký hoàn tiền chạy không qua Auth — kiểm tra nối dây")
 		h.fail(w, r, apierror.ErrUnauthorized)
 		return
 	}
 	if _, ok := httpserver.IdempotencyKeyFrom(r.Context()); !ok {
 		h.log.ErrorContext(r.Context(),
-			"duyệt hoàn tiền chạy không qua RequireIdempotencyKey")
+			"ký hoàn tiền chạy không qua RequireIdempotencyKey")
 		h.fail(w, r, apierror.New(apierror.CodeValidationFailed,
 			"Thiếu header Idempotency-Key"))
 		return
@@ -89,9 +109,9 @@ func (h *Handler) approveRefundRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	approved, err := h.svc.ApproveRefund(r.Context(), application.ApproveRefundInput{
+	signed, err := sign(r.Context(), application.SignRefundInput{
 		RefundRequestID: id,
-		ApprovedBy:      ids.ID(ac.UserID),
+		SignedBy:        ids.ID(ac.UserID),
 		Reason:          req.Reason,
 		RequestID:       logger.RequestIDFromContext(r.Context()),
 	})
@@ -99,7 +119,7 @@ func (h *Handler) approveRefundRequest(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, translateRefundRequest(err))
 		return
 	}
-	h.ok(w, r, map[string]any{"refund_request": toRefundRequestJSON(approved)})
+	h.ok(w, r, map[string]any{"refund_request": toRefundRequestJSON(signed)})
 }
 
 func translateRefundRequest(err error) error {
@@ -109,10 +129,10 @@ func translateRefundRequest(err error) error {
 	case errors.Is(err, domain.ErrInvalidStatus),
 		errors.Is(err, domain.ErrVersionConflict):
 		return apierror.New(apierror.CodeConflict,
-			"Yêu cầu hoàn tiền này đã được duyệt")
+			"Yêu cầu hoàn tiền không còn ở bước này — có thể người khác vừa xử lý")
 	case errors.Is(err, domain.ErrMissingSigner):
 		return apierror.New(apierror.CodeUnauthorized,
-			"Không xác định được người duyệt")
+			"Không xác định được người ký")
 	}
 	return translate(err)
 }

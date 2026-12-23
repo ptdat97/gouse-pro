@@ -4,6 +4,7 @@ import {
   approveRefundRequest,
   isApiError,
   listRefundRequests,
+  markRefundPaid,
   type AdminRefundRequest,
 } from "@fc/api-client";
 import { Alert, Badge, Button, ReasonDialog, Table, type Column } from "@fc/ui";
@@ -18,8 +19,8 @@ import { refundRequestTone } from "@/lib/status";
  * Trang HOÀN TIỀN KHÁCH — phần hàng đã trả tiền mà không được giao
  * (P3-96: nhà bán hủy gói; P3-97: cả đơn bị hủy).
  *
- * Hệ thống tự mở yêu cầu, nhưng KHÔNG tự hoàn: mỗi khoản cần một người duyệt
- * và một lý do. Không có nút từ chối — khách đã trả cho món không được giao,
+ * Hệ thống tự mở yêu cầu, nhưng KHÔNG tự hoàn. Hai bước, mỗi bước cần lý do:
+ * duyệt khoản phải hoàn, rồi ghi nhận khi đã chuyển khoản xong. Không có nút từ chối — khách đã trả cho món không được giao,
  * nên khoản này luôn phải hoàn.
  */
 export default function RefundRequestsPage() {
@@ -32,9 +33,36 @@ export default function RefundRequestsPage() {
 
 const FILTERS = [
   { value: "PENDING", label: "Chờ duyệt" },
-  { value: "APPROVED", label: "Đã duyệt" },
+  { value: "APPROVED", label: "Chờ chuyển tiền" },
+  { value: "PAID", label: "Đã chuyển" },
   { value: "", label: "Tất cả" },
 ];
+
+/** Bước ký ứng với từng trạng thái. Trạng thái không có ở đây là đã xong. */
+const STEPS: Record<
+  string,
+  {
+    sign: typeof approveRefundRequest;
+    button: string;
+    title: string;
+    warning: string;
+  }
+> = {
+  PENDING: {
+    sign: approveRefundRequest,
+    button: "Duyệt",
+    title: "Duyệt hoàn tiền",
+    warning:
+      "Bước này KHÔNG chuyển tiền — chỉ ghi khoản phải trả khách vào sổ cái. Duyệt rồi không rút lại được.",
+  },
+  APPROVED: {
+    sign: markRefundPaid,
+    button: "Đã chuyển tiền",
+    title: "Ghi nhận đã chuyển tiền",
+    warning:
+      "Bước này KHÔNG chuyển tiền. Chỉ bấm sau khi đã chuyển khoản cho khách xong; nên ghi mã giao dịch vào lý do.",
+  },
+};
 
 function RefundRequestsView() {
   const { api } = useSession();
@@ -69,11 +97,12 @@ function RefundRequestsView() {
   }, [load, status]);
 
   async function onConfirm(reason: string) {
-    if (!pending) return;
+    const step = pending && STEPS[pending.status];
+    if (!step) return;
     setSubmitting(true);
     setActionError(null);
     try {
-      await approveRefundRequest(api, pending.id, reason, crypto.randomUUID());
+      await step.sign(api, pending.id, reason, crypto.randomUUID());
       setPending(null);
       await load(status);
     } catch (e) {
@@ -82,6 +111,8 @@ function RefundRequestsView() {
       setSubmitting(false);
     }
   }
+
+  const activeStep = pending ? STEPS[pending.status] : undefined;
 
   const columns: Column<AdminRefundRequest>[] = [
     {
@@ -116,9 +147,22 @@ function RefundRequestsView() {
         ),
     },
     {
+      header: "Người chuyển",
+      cell: (r) =>
+        r.paid_by ? (
+          <small className="muted">
+            <span className="mono">{shortId(r.paid_by)}</span>
+            {" · "}
+            {dateTime(r.paid_at)}
+          </small>
+        ) : (
+          "—"
+        ),
+    },
+    {
       header: "",
       cell: (r) =>
-        r.status === "PENDING" ? (
+        STEPS[r.status] ? (
           <Button
             type="button"
             variant="primary"
@@ -127,7 +171,7 @@ function RefundRequestsView() {
               setPending(r);
             }}
           >
-            Duyệt
+            {STEPS[r.status]?.button}
           </Button>
         ) : null,
     },
@@ -140,8 +184,8 @@ function RefundRequestsView() {
           <h1>Hoàn tiền khách</h1>
           <p className="page__lead">
             Khách đã trả tiền cho phần hàng không được giao. Đơn hủy cả thì mỗi
-            gian hàng là một dòng. Mỗi lần duyệt cần lý do và được ghi vào nhật
-            ký thao tác.
+            gian hàng là một dòng. Duyệt xong thì chuyển khoản, rồi quay lại
+            ghi nhận. Mỗi bước cần lý do và được ghi vào nhật ký thao tác.
           </p>
         </div>
       </div>
@@ -172,21 +216,21 @@ function RefundRequestsView() {
         />
       )}
 
-      {pending && (
+      {pending && activeStep && (
         <ReasonDialog
           open
           onOpenChange={(open) => {
             if (!open) setPending(null);
           }}
-          title="Duyệt hoàn tiền"
-          warning="Bước này KHÔNG chuyển tiền — chỉ ghi khoản phải trả khách vào sổ cái. Duyệt rồi không rút lại được."
+          title={activeStep.title}
+          warning={activeStep.warning}
           impact={
             <>
               Đơn <span className="mono">{pending.order_number}</span> · hoàn{" "}
               <strong>{money(pending.amount)}</strong>
             </>
           }
-          confirmLabel="Duyệt hoàn tiền"
+          confirmLabel={activeStep.button}
           confirmTone="danger"
           serverError={actionError}
           submitting={submitting}

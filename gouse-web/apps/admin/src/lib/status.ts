@@ -45,7 +45,9 @@ const SETTLEMENT_TONES: Record<string, Tone> = {
 const REFUND_REQUEST_TONES: Record<string, Tone> = {
   // PENDING cần người duyệt: khách đang chờ tiền của mình.
   PENDING: "warning",
-  APPROVED: "success",
+  // Đã ký, đang chờ chuyển tiền — cùng sắc thái với CONFIRMED của đối soát.
+  APPROVED: "info",
+  PAID: "success",
 };
 
 // Nhận `undefined` vì kiểu sinh từ OpenAPI cho biết `status` không phải

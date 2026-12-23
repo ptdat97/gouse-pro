@@ -365,3 +365,22 @@ export function approveRefundRequest(
     { idempotencyKey },
   );
 }
+
+/**
+ * Ghi nhận ĐÃ chuyển tiền hoàn cho khách — `APPROVED` → `PAID`.
+ *
+ * **KHÔNG chuyển tiền**: gọi sau khi đã chuyển khoản xong. `409 CONFLICT` khi
+ * yêu cầu chưa duyệt hoặc đã được ghi nhận rồi.
+ */
+export function markRefundPaid(
+  api: ApiClient,
+  id: string,
+  reason: string,
+  idempotencyKey?: string,
+): Promise<RefundRequestApproved> {
+  return api.post<RefundRequestApproved>(
+    `/api/v1/admin/refund-requests/${encodeURIComponent(id)}/mark-paid`,
+    { reason },
+    { idempotencyKey },
+  );
+}
