@@ -494,11 +494,20 @@ func (a *apiTest) holdReturnWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mở giao dịch chặn: %v", err)
 	}
-	t.Cleanup(func() { _ = gate.Rollback(ctx) })
 	if _, err := gate.Exec(ctx, `LOCK TABLE return_request IN SHARE MODE`); err != nil {
+		_ = gate.Rollback(ctx)
 		t.Fatalf("khóa bảng: %v", err)
 	}
-	time.AfterFunc(700*time.Millisecond, func() { _ = gate.Commit(ctx) })
+
+	// CHỈ goroutine này đụng tới `gate`, và bài test chờ nó xong: dọn dẹp ở
+	// goroutine khác là đua dữ liệu trên cùng một giao dịch.
+	released := make(chan struct{})
+	go func() {
+		defer close(released)
+		time.Sleep(700 * time.Millisecond)
+		_ = gate.Commit(ctx)
+	}()
+	t.Cleanup(func() { <-released })
 }
 
 // TestSimultaneousReturnsNeverExceedWhatWasBought.
