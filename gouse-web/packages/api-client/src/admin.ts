@@ -325,3 +325,43 @@ export function markSettlementPaid(
     { idempotencyKey },
   );
 }
+
+// ------------------------------------------------- Hoàn tiền cho khách
+
+export type AdminRefundRequests = Ok<operations["listRefundRequests"]>;
+export type RefundRequestApproved = Ok<operations["approveRefundRequest"]>;
+
+/** Một yêu cầu hoàn tiền cho phần hàng không được giao. */
+export type AdminRefundRequest = AdminRefundRequests["data"][number];
+
+/** Danh sách yêu cầu hoàn tiền, mới nhất trước. `status` lạ trả mảng rỗng. */
+export function listRefundRequests(
+  api: ApiClient,
+  params?: { status?: string; limit?: number },
+): Promise<AdminRefundRequests> {
+  return api.get<AdminRefundRequests>("/api/v1/admin/refund-requests", {
+    status: params?.status,
+    limit: params?.limit,
+  });
+}
+
+/**
+ * Duyệt hoàn tiền — `PENDING` → `APPROVED`.
+ *
+ * **KHÔNG chuyển tiền**: chỉ ghi khoản phải trả khách vào sổ cái. `reason`
+ * tối thiểu 20 ký tự; người duyệt lấy TỪ TOKEN ở backend.
+ *
+ * `409 CONFLICT` khi yêu cầu đã được duyệt — thường vì người khác vừa bấm.
+ */
+export function approveRefundRequest(
+  api: ApiClient,
+  id: string,
+  reason: string,
+  idempotencyKey?: string,
+): Promise<RefundRequestApproved> {
+  return api.post<RefundRequestApproved>(
+    `/api/v1/admin/refund-requests/${encodeURIComponent(id)}/approve`,
+    { reason },
+    { idempotencyKey },
+  );
+}

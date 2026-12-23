@@ -388,6 +388,40 @@ Chuyển tiền hai lần do lỗi thử lại là loại lỗi tốn kém và k
 
 ---
 
+### 7.5 Hoàn tiền cho phần hàng không được giao — duyệt tay (P3-96, P3-97)
+
+Quyết ngày 23/12/2026: khách đã trả tiền mà một nhà bán hủy phần của họ thì
+**quản trị viên duyệt** hoàn, hệ thống không tự hoàn.
+
+```text
+order.line_cancelled
+   ├─ NGAY    đảo doanh thu nhà bán, trả khoản giảm cho bên đã gánh,
+   │          trả phí vận chuyển của gói không đi
+   │          → ACCOUNTS_RECEIVABLE âm: khách đang DƯ tiền
+   └─ nếu đã thu tiền: mở refund_request (PENDING)
+                          │  ADMIN / OPS_FINANCE duyệt, lý do ≥ 20 ký tự
+                          ▼
+                       APPROVED
+                       DEBIT   ACCOUNTS_RECEIVABLE
+                       CREDIT  CUSTOMER_REFUND_PAYABLE
+```
+
+`order.line_cancelled` phát khi nhà bán hủy gói VÀ khi cả đơn bị hủy (một event
+mỗi nhà bán), nên chỉ có một đường đảo doanh thu.
+
+**Hủy TRƯỚC, tiền về SAU.** Ý định thanh toán đóng băng số tiền lúc đặt, nên
+khách vẫn bị thu con số cũ. `order.paid` v2 ghi đủ tiền mặt đã về và mang
+`refunds` — khoản trả thừa theo từng nhà bán — để mở yêu cầu hoàn. Đơn đã
+`CANCELLED` vẫn ghi mốc thu tiền nhưng không sống lại.
+
+Đơn chưa thu tiền (COD) không sinh yêu cầu. Mỗi nhà bán tối đa một yêu cầu mỗi
+đơn. Không có trạng thái "từ chối": khoản này luôn phải trả. **Duyệt KHÔNG
+chuyển tiền** — việc chuyển xảy ra ngoài hệ thống và chưa có bước ghi nhận.
+
+Màn hình: `apps/admin/refund-requests`.
+
+---
+
 ## 8. Dữ liệu sở hữu
 
 ```sql
@@ -401,6 +435,7 @@ settlement              -- đối soát
 settlement_line
 payout                  -- chi trả
 refund                  -- hoàn tiền
+refund_request          -- yêu cầu hoàn khi nhà bán không giao (P3-96)
 ```
 
 ### Bảng `ledger_entry` và `ledger_line`
@@ -526,7 +561,7 @@ Yêu cầu bắt buộc:
 | Event | Từ | Hành động |
 |---|---|---|
 | `order.placed` | order | Ghi bút toán doanh thu, hoa hồng |
-| `order.cancelled` | order | Ghi bút toán đảo ngược |
+| `order.line_cancelled` | order | Đảo phần bán không thành, mở yêu cầu hoàn tiền (mục 7.5). Phát cả khi hủy cả đơn |
 | `fulfillment_order.completed` | fulfillment | Chuyển số dư Pending → Available |
 | `return.refunded` | return | Ghi bút toán hoàn tiền |
 | `affiliate.conversion_attributed` | affiliate | Ghi hoa hồng creator |

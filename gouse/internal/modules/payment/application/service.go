@@ -50,6 +50,9 @@ type AuditRecorder interface {
 	// soát CHUYỂN tiền đã có ra ngoài. Gộp chúng vào một `Action` sẽ làm
 	// báo cáo kiểm toán không phân biệt được hai rủi ro khác hẳn nhau.
 	RecordSettlementSigned(ctx context.Context, in SettlementSignRecord) error
+
+	// RecordRefundApproved ghi việc duyệt hoàn tiền cho khách.
+	RecordRefundApproved(ctx context.Context, in RefundApprovalRecord) error
 }
 
 // SettlementSignRecord là dữ liệu ghi vào nhật ký khi ký một bước.
@@ -95,6 +98,7 @@ type Service struct {
 	ledger      domain.LedgerRepository
 	balances    domain.BalanceRepository
 	settlements SettlementRepository
+	refunds     RefundRequestRepository
 	intents     domain.IntentRepository
 	audit       AuditRecorder
 	clock       Clock
@@ -104,6 +108,7 @@ type Deps struct {
 	Ledger      domain.LedgerRepository
 	Balances    domain.BalanceRepository
 	Settlements SettlementRepository
+	Refunds     RefundRequestRepository
 	Clock       Clock
 
 	// Intents có thể nil ở các bản dựng chưa nối ý định thanh toán (test
@@ -124,6 +129,7 @@ func NewService(d Deps) *Service {
 		ledger:      d.Ledger,
 		balances:    d.Balances,
 		settlements: d.Settlements,
+		refunds:     d.Refunds,
 		intents:     d.Intents,
 		audit:       d.Audit,
 		clock:       clock,
@@ -192,7 +198,7 @@ func (s *Service) RecordOrderRevenueWith(
 	// coi là trùng lặp và tiền của họ không bao giờ được ghi sổ.
 	//
 	// Đơn own brand không có nhà bán: phần sau khoá rỗng, khoá vẫn xác định.
-	key := "order-revenue:" + in.OrderID.String() + ":" + in.SellerID.String()
+	key := OrderRevenueKey(in.OrderID, in.SellerID)
 
 	// Đã ghi rồi thì trả kết quả cũ — đó là ý nghĩa của idempotent.
 	if existing, err := ledger.FindByIdempotencyKey(ctx, key); err == nil {
@@ -894,13 +900,20 @@ type ReverseEntryInput struct {
 // một bút toán không sinh hai lần đảo.
 func (s *Service) ReverseEntry(
 	ctx context.Context, in ReverseEntryInput) (*domain.LedgerEntry, error) {
-	original, err := s.ledger.FindByID(ctx, in.EntryID)
+	return s.ReverseEntryWith(ctx, s.ledger, in)
+}
+
+// ReverseEntryWith đảo bút toán bằng kho sổ cái bên gọi đưa vào — dành cho bên
+// nhận event, cùng khuôn với RecordOrderRevenueWith.
+func (s *Service) ReverseEntryWith(
+	ctx context.Context, ledger domain.LedgerRepository, in ReverseEntryInput) (*domain.LedgerEntry, error) {
+	original, err := ledger.FindByID(ctx, in.EntryID)
 	if err != nil {
 		return nil, err
 	}
 
 	key := "dao:" + in.EntryID.String()
-	if before, err := s.ledger.FindByIdempotencyKey(ctx, key); err == nil && before != nil {
+	if before, err := ledger.FindByIdempotencyKey(ctx, key); err == nil && before != nil {
 		return before, nil
 	}
 
@@ -915,7 +928,7 @@ func (s *Service) ReverseEntry(
 		return nil, err
 	}
 
-	if err := s.ledger.Append(ctx, e); err != nil {
+	if err := ledger.Append(ctx, e); err != nil {
 		return nil, err
 	}
 	return e, nil

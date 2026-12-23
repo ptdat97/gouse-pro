@@ -796,9 +796,10 @@ export interface paths {
         /**
          * Chi tiết đơn hàng
          * @description Khách thấy **một đơn** với **nhiều lô giao** — mỗi lô tương ứng một
-         *     `FulfillmentOrder` (một nguồn hàng).
+         *     `FulfillmentOrder` (một nguồn hàng), có trạng thái và mã vận đơn
+         *     riêng. Lô giao lấy ở `listOrderShipments`, không ở đây.
          *
-         *     Mỗi lô có trạng thái, mã vận đơn và hạn đổi trả riêng.
+         *     **Hạn đổi trả là của cả đơn**, tính từ lúc mọi lô đã giao xong.
          */
         get: operations["getOrder"];
         put?: never;
@@ -1946,6 +1947,63 @@ export interface paths {
          *     `409 CONFLICT` khi đợt KHÔNG ở `CONFIRMED`.
          */
         post: operations["markSettlementPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refund-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách yêu cầu hoàn tiền
+         * @description Khách **đã trả tiền** cho phần hàng không được giao: một nhà bán hủy gói
+         *     của họ, hoặc cả đơn bị hủy. Hệ thống tự mở yêu cầu theo từng nhà bán;
+         *     tiền KHÔNG tự hoàn, quản trị viên phải duyệt.
+         *
+         *     Đơn chưa thu tiền không sinh yêu cầu. Khách trả tiền SAU khi hàng đã bị
+         *     hủy thì yêu cầu mở vào lúc tiền về.
+         *
+         *     `status` lạ trả mảng rỗng, không trả mọi yêu cầu.
+         *
+         *     Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`.
+         */
+        get: operations["listRefundRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refund-requests/{refund_request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duyệt hoàn tiền cho khách
+         * @description Chuyển yêu cầu `PENDING` → `APPROVED` và ghi khoản phải trả khách vào sổ
+         *     cái, trong cùng một giao dịch với vết kiểm toán.
+         *
+         *     Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống.
+         *
+         *     `409 CONFLICT` khi yêu cầu đã được duyệt.
+         *
+         *     Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`, `reason` tối thiểu 20 ký
+         *     tự, `Idempotency-Key`. Người duyệt lấy TỪ TOKEN.
+         */
+        post: operations["approveRefundRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3184,8 +3242,6 @@ export interface components {
             /** Format: date */
             estimated_delivery_date?: string;
             delivered_at?: components["schemas"]["Timestamp"];
-            /** @description Hạn đổi trả. Quan trọng với thời trang — khách cần biết còn bao lâu. */
-            return_deadline?: components["schemas"]["Timestamp"];
             items: components["schemas"]["OrderLineSummary"][];
         };
         /**
@@ -3199,9 +3255,8 @@ export interface components {
          *     đã phụ thuộc order, gọi ngược tạo phụ thuộc vòng (ADR-0007).
          *
          *     Việc ghép hai nguồn là của **trang**, không phải của **endpoint**. Trang
-         *     chi tiết đơn gọi endpoint này để lấy dòng hàng và tiền, rồi gọi endpoint
-         *     lô giao để lấy tiến độ giao. Endpoint lô giao cho khách **chưa tồn tại**
-         *     — xem backlog P1.8.
+         *     chi tiết đơn gọi endpoint này để lấy dòng hàng và tiền, rồi gọi
+         *     `listOrderShipments` để lấy tiến độ giao.
          */
         OrderDetail: {
             id: components["schemas"]["Id"];
@@ -3242,6 +3297,15 @@ export interface components {
              *     giờ tới", không phải "còn trả được không".
              */
             can_return?: boolean;
+            /**
+             * @description Hạn đổi trả. Quan trọng với thời trang — khách cần biết còn bao lâu.
+             *
+             *     Thuộc về **cả đơn**, không thuộc từng lô: tính từ lúc **mọi** lô đã
+             *     giao xong, cùng mốc mà `requestReturn` dùng để từ chối yêu cầu quá
+             *     hạn. **Vắng mặt** khi đơn chưa giao xong. Vẫn còn sau khi hết hạn,
+             *     lúc đó `can_return` là `false`.
+             */
+            return_deadline?: components["schemas"]["Timestamp"];
             payment_method?: components["schemas"]["PaymentMethod"];
         };
         /**
@@ -3808,6 +3872,27 @@ export interface components {
              * @example Đối soát kỳ tháng 9, đã khớp với báo cáo giao hàng
              */
             reason: string;
+        };
+        /**
+         * @description Tiền khách đã trả cho phần hàng của một nhà bán không được giao — nhà bán
+         *     hủy gói, hoặc cả đơn bị hủy — chờ quản trị viên duyệt hoàn. Mỗi nhà bán có tối đa một yêu cầu trong một đơn.
+         */
+        RefundRequest: {
+            id: components["schemas"]["Id"];
+            order_id: components["schemas"]["Id"];
+            order_number: string;
+            seller_id: components["schemas"]["Id"];
+            /**
+             * @description Theo giá khách **thực trả**, đã trừ khoản giảm phân bổ cho phần này.
+             *     Gồm cả phí vận chuyển của gói không được giao.
+             */
+            amount: components["schemas"]["Money"];
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED";
+            created_at: components["schemas"]["Timestamp"];
+            approved_at?: components["schemas"]["Timestamp"];
+            /** @description Người duyệt. Vắng mặt khi chưa duyệt. */
+            approved_by?: string;
         };
         /**
          * @description Đề xuất bổ sung hàng — ví dụ điển hình của **phần mềm hỗ trợ ra quyết định**,
@@ -5873,64 +5958,38 @@ export interface operations {
                      * @example {
                      *       "id": "ord_01J9XABC123DEF456GHJKMNPQR",
                      *       "order_number": "FC-2026-08-001234",
-                     *       "status": "PARTIALLY_SHIPPED",
+                     *       "status": "DELIVERED",
                      *       "placed_at": "2026-08-11T14:25:11Z",
-                     *       "shipments": [
+                     *       "lines": [
                      *         {
-                     *           "fulfillment_number": "FC-2026-08-001234-A",
-                     *           "seller": {
-                     *             "id": "sel_01J9XABC123DEF456GHJKMNPQR",
-                     *             "name": "Own Brand",
-                     *             "is_official": true
+                     *           "order_line_id": "oln_01J9XABC123DEF456GHJKMNPQR",
+                     *           "product_name": "Áo sơ mi linen Oxford",
+                     *           "variant_description": "Trắng / M",
+                     *           "quantity": 1,
+                     *           "unit_price": {
+                     *             "amount": 299000,
+                     *             "currency": "VND"
                      *           },
-                     *           "status": "DELIVERED",
-                     *           "tracking_number": "VN123456789",
-                     *           "delivered_at": "2026-08-13T10:15:00Z",
-                     *           "return_deadline": "2026-08-20T10:15:00Z",
-                     *           "items": [
-                     *             {
-                     *               "order_line_id": "oln_01J9XABC123DEF456GHJKMNPQR",
-                     *               "product_name": "Áo sơ mi linen Oxford",
-                     *               "variant_description": "Trắng / M",
-                     *               "quantity": 1,
-                     *               "unit_price": {
-                     *                 "amount": 299000,
-                     *                 "currency": "VND"
-                     *               },
-                     *               "line_total": {
-                     *                 "amount": 299000,
-                     *                 "currency": "VND"
-                     *               },
-                     *               "status": "ACTIVE"
-                     *             }
-                     *           ]
+                     *           "line_total": {
+                     *             "amount": 299000,
+                     *             "currency": "VND"
+                     *           },
+                     *           "status": "ACTIVE"
                      *         },
                      *         {
-                     *           "fulfillment_number": "FC-2026-08-001234-B",
-                     *           "seller": {
-                     *             "id": "sel_01J9XDEF456GHJKMNPQRSTVWXY",
-                     *             "name": "Cửa hàng ABC"
+                     *           "order_line_id": "oln_01J9XDEF456GHJKMNPQRSTVWXY",
+                     *           "product_name": "Giày loafer da",
+                     *           "variant_description": "Nâu / 39",
+                     *           "quantity": 1,
+                     *           "unit_price": {
+                     *             "amount": 650000,
+                     *             "currency": "VND"
                      *           },
-                     *           "status": "IN_TRANSIT",
-                     *           "tracking_number": "VN987654321",
-                     *           "estimated_delivery_date": "2026-08-15",
-                     *           "items": [
-                     *             {
-                     *               "order_line_id": "oln_01J9XDEF456GHJKMNPQRSTVWXY",
-                     *               "product_name": "Giày loafer da",
-                     *               "variant_description": "Nâu / 39",
-                     *               "quantity": 1,
-                     *               "unit_price": {
-                     *                 "amount": 650000,
-                     *                 "currency": "VND"
-                     *               },
-                     *               "line_total": {
-                     *                 "amount": 650000,
-                     *                 "currency": "VND"
-                     *               },
-                     *               "status": "ACTIVE"
-                     *             }
-                     *           ]
+                     *           "line_total": {
+                     *             "amount": 650000,
+                     *             "currency": "VND"
+                     *           },
+                     *           "status": "ACTIVE"
                      *         }
                      *       ],
                      *       "subtotal": {
@@ -5941,12 +6000,17 @@ export interface operations {
                      *         "amount": 30000,
                      *         "currency": "VND"
                      *       },
+                     *       "discount_amount": {
+                     *         "amount": 0,
+                     *         "currency": "VND"
+                     *       },
                      *       "total": {
                      *         "amount": 979000,
                      *         "currency": "VND"
                      *       },
                      *       "can_cancel": false,
-                     *       "can_return": true
+                     *       "can_return": true,
+                     *       "return_deadline": "2026-08-22T09:30:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["OrderDetail"];
@@ -8779,6 +8843,79 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    listRefundRequests: {
+        parameters: {
+            query?: {
+                /** @description Số bản ghi tối đa mỗi trang. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Thiếu tham số = mọi trạng thái. */
+                status?: "PENDING" | "APPROVED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách yêu cầu, mới nhất trước */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RefundRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    approveRefundRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description ULID do client sinh, gắn với **ý định của người dùng**, không phải với
+                 *     lần gọi mạng. Mọi lần thử lại cùng hành động phải dùng **cùng key**.
+                 *
+                 *     - Cùng key, cùng nội dung → trả kết quả đã lưu, không xử lý lại
+                 *     - Cùng key, khác nội dung → `409 IDEMPOTENCY_KEY_REUSED`
+                 *     - Đang xử lý → `409 IDEMPOTENT_REQUEST_IN_PROGRESS`
+                 *     - Key hết hạn (24 giờ) → xử lý như request mới
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                refund_request_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementSignRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã duyệt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        refund_request: components["schemas"]["RefundRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     executePayouts: {
         parameters: {
             query?: never;
@@ -9412,7 +9549,7 @@ export interface operations {
                  *     lặp vô hạn nếu nó cứ đi tiếp theo con trỏ trả về.
                  */
                 cursor?: components["parameters"]["Cursor"];
-                resource_type?: "LEDGER" | "INVENTORY" | "SELLER" | "CREATOR" | "CUSTOMER" | "CONTENT" | "ORDER" | "CONFIG" | "SETTLEMENT";
+                resource_type?: "LEDGER" | "INVENTORY" | "SELLER" | "CREATOR" | "CUSTOMER" | "CONTENT" | "ORDER" | "CONFIG" | "SETTLEMENT" | "REFUND";
                 action?: string;
                 actor_id?: string;
                 /**

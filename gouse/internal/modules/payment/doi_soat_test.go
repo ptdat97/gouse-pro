@@ -62,11 +62,11 @@ func TestReconcileCatchesCapturedOrdersThatNeverUpdated(t *testing.T) {
 	capturedIntent(t, svc, stuckOrder, 420_000)
 	capturedIntent(t, svc, goodOrder, 150_000)
 
-	status := func(_ context.Context, orderID string) (string, error) {
+	status := func(_ context.Context, orderID string) (string, bool, error) {
 		if orderID == stuckOrder.String() {
-			return "PENDING_PAYMENT", nil
+			return "PENDING_PAYMENT", false, nil
 		}
-		return "PAID", nil
+		return "PAID", true, nil
 	}
 
 	discrepancies, err := svc.ReconcileCaptured(ctx, time.Now().Add(-time.Hour), 100, status)
@@ -98,8 +98,8 @@ func TestAnUnresolvableOrderIsStillReportedAsADiscrepancy(t *testing.T) {
 	capturedIntent(t, svc, ord, 99_000)
 
 	discrepancies, err := svc.ReconcileCaptured(ctx, time.Now().Add(-time.Hour), 100,
-		func(context.Context, string) (string, error) {
-			return "", errors.New("không tìm thấy đơn")
+		func(context.Context, string) (string, bool, error) {
+			return "", false, errors.New("không tìm thấy đơn")
 		})
 	if err != nil {
 		t.Fatalf("ReconcileCaptured: %v", err)
@@ -121,8 +121,8 @@ func TestTheTimeWindowBoundsTheScan(t *testing.T) {
 
 	// Cửa sổ bắt đầu SAU thời điểm thu tiền: bản ghi nằm ngoài tầm.
 	discrepancies, err := svc.ReconcileCaptured(ctx, time.Now().Add(time.Hour), 100,
-		func(context.Context, string) (string, error) {
-			return "PENDING_PAYMENT", nil
+		func(context.Context, string) (string, bool, error) {
+			return "PENDING_PAYMENT", false, nil
 		})
 	if err != nil {
 		t.Fatalf("ReconcileCaptured: %v", err)
@@ -193,8 +193,8 @@ func TestAFailedIntentStaysOutOfReconciliation(t *testing.T) {
 	}
 
 	discrepancies, err := svc.ReconcileCaptured(ctx, time.Now().Add(-time.Hour), 100,
-		func(context.Context, string) (string, error) {
-			return "PENDING_PAYMENT", nil
+		func(context.Context, string) (string, bool, error) {
+			return "PENDING_PAYMENT", false, nil
 		})
 	if err != nil {
 		t.Fatalf("ReconcileCaptured: %v", err)
@@ -205,4 +205,30 @@ func TestAFailedIntentStaysOutOfReconciliation(t *testing.T) {
 	}
 
 	_ = domain.IntentFailed
+}
+
+// TestMoneyForACancelledOrderIsNotOverlooked — P3-97.
+//
+// Tiền về cho đơn ĐÃ HỦY mà mốc thu tiền chưa ghi được: trạng thái là
+// CANCELLED, không phải PENDING_PAYMENT, nên so theo trạng thái sẽ bỏ sót.
+func TestMoneyForACancelledOrderIsNotOverlooked(t *testing.T) {
+	svc, _ := newReconcileService(t)
+	ctx := context.Background()
+	capturedIntent(t, svc, ids.MustNew(ids.PrefixOrder), 88_000)
+
+	for _, c := range []struct {
+		paid bool
+		want int
+	}{{false, 1}, {true, 0}} {
+		drift, err := svc.ReconcileCaptured(ctx, time.Now().Add(-time.Hour), 100,
+			func(context.Context, string) (string, bool, error) {
+				return "CANCELLED", c.paid, nil
+			})
+		if err != nil {
+			t.Fatalf("ReconcileCaptured: %v", err)
+		}
+		if len(drift) != c.want {
+			t.Errorf("đã ghi nhận tiền = %v: %d bất nhất, cần %d", c.paid, len(drift), c.want)
+		}
+	}
 }

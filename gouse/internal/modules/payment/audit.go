@@ -98,3 +98,30 @@ func (a *auditRecorder) RecordSettlementSigned(
 		},
 	})
 }
+
+// RecordRefundApproved ghi vết việc duyệt hoàn tiền, trong giao dịch đã ghi bút
+// toán. Cùng ràng buộc với RecordLedgerAdjustment.
+func (a *auditRecorder) RecordRefundApproved(
+	ctx context.Context, in application.RefundApprovalRecord,
+) error {
+	tx, ok := paymentpg.TxFrom(ctx)
+	if !ok {
+		return errors.New(
+			"payment: ghi vết duyệt hoàn tiền ngoài giao dịch của kho lưu trữ")
+	}
+	return a.rec.WriteSensitive(ctx, tx, audit.Entry{
+		ActorType:    audit.ActorUser,
+		ActorID:      in.ActorID,
+		Action:       "refund.approve",
+		ResourceType: audit.ResourceRefund,
+		ResourceID:   in.RefundRequestID.String(),
+		Reason:       in.Reason,
+		RequestID:    in.RequestID,
+		Metadata: map[string]any{
+			"order_id":  in.OrderID.String(),
+			"seller_id": in.SellerID.String(),
+			"amount":    in.Amount,
+			"currency":  in.Currency,
+		},
+	})
+}

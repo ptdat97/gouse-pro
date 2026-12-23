@@ -8480,6 +8480,109 @@ typecheck` xanh, 75 bài web · năm phép phá trên `vietident`, mỗi phép �
 
 ---
 
+### P3-95 — ĐÃ LÀM 23/12/2026 — hạn đổi trả: máy chủ nói, đặc tả đặt nhầm chỗ, khách không thấy
+
+`getOrder` trả `return_deadline` từ P3-31 (11/09), nhưng khách chưa từng
+nhìn thấy nó:
+
+```text
+đặc tả     khai ở `Shipment` — thứ không endpoint nào trả
+máy chủ    trả ở ĐƠN, ngoài hợp đồng
+giao diện  kiểu sinh từ đặc tả không có trường ấy → không hiển thị
+```
+
+**Đã làm:** chuyển `return_deadline` sang `OrderDetail` và sửa ví dụ (ví dụ cũ
+minh họa `shipments`, thứ `getOrder` không trả); trang đơn hàng nói *"Đổi trả
+được đến …"* hoặc *"Đã hết hạn đổi trả từ …"*. Còn hạn hay không do
+`can_return` của máy chủ quyết, không so với đồng hồ máy khách.
+
+**Hàng rào:** `apicheck` nay gác `OrderDetail` ↔ `customerDetailJSON` và
+`OrderDetailLine.status` ↔ `LineStatus`. Hai chốt giảm: schema chưa gác
+20 → 19, enum chưa gác 63 → 62.
+
+**Kiểm chứng:** `make check` xanh với Postgres thật · typecheck, 79 bài web và
+build storefront xanh · năm phép phá đều đỏ. Chưa xem trên trình duyệt với
+stack đang chạy.
+
+**Còn lại:** khách chưa có nút gửi yêu cầu trả hàng trên web; API
+`requestReturn` đã có.
+
+---
+
+### P3-96 — ĐÃ LÀM 23/12/2026 — nhà bán hủy một gói: khách không trả được hàng, COD không được ghi thu
+
+Tìm ra khi làm P3-95. Đơn hai nhà bán, một gói GIAO XONG, một gói HỦY:
+`RecalculateStatus` chỉ cho `DELIVERED` khi `delivered == total`, mà `total`
+đếm cả gói đã hủy.
+
+```text
+status=PARTIALLY_DELIVERED   deliveredAt=(rỗng)   dòng còn hiệu lực = tất cả
+```
+
+Hệ quả: khách không gửi được yêu cầu trả món đã nhận, COD của gói đã giao
+không được ghi nhận, và khách trả trước không được hoàn phần không giao.
+
+**Quyết định 23/12/2026:** hoàn tiền đơn trả trước do **quản trị viên duyệt**.
+
+**Đã làm:**
+
+- `fulfillment.progress_changed` v3 mang `order_line_ids`; `order` hủy đúng các
+  dòng ấy rồi mới tính trạng thái và thu COD.
+- `returns` từ chối dòng đã hủy (`409`).
+- `order.line_cancelled` (mới): payment đảo doanh thu, trả khoản giảm giá và
+  phí vận chuyển của gói không đi; khách đã trả thì mở `refund_request`.
+- API và màn hình quản trị "Hoàn tiền khách". Migration `000066`.
+
+**Kiểm chứng:** bài đầu-cuối COD (hủy trước và sau khi giao), trả trước (có và
+không có mã giảm giá), mọi gói lần lượt bị hủy, event phát lại, hai người
+duyệt cùng lúc. Chín phép phá đều đỏ — phép "không trả phí ship" ban đầu
+XANH vì đơn thử được miễn phí ship; bài test nay đòi phí lớn hơn 0. Chưa xem
+màn hình trên trình duyệt.
+
+**Giới hạn:**
+
+- Đơn ĐÃ kẹt trước bản này không tự gỡ: gói đã xong thì không phát tiến độ
+  nữa.
+- Duyệt mới ghi khoản phải trả; chưa có bước ghi nhận đã chuyển tiền.
+- `tax_amount` của đơn giữ con số lúc đặt, chưa giảm theo phần bị hủy.
+
+---
+
+### P3-97 — ĐÃ LÀM 23/12/2026 — hủy đơn: tiền của khách không có đường về
+
+Thấy khi làm P3-96. Ba thứ tự giữa HỦY và TRẢ TIỀN đều hở:
+
+```text
+trả tiền → hủy cả đơn        doanh thu không đảo, không yêu cầu hoàn
+hủy cả đơn → tiền về         đã thu, đơn từ chối ghi nhận, chỉ còn một dòng log
+nhà bán hủy gói → trả tiền   như trên, và gói còn lại bị khóa vĩnh viễn
+```
+
+**Đã làm:**
+
+- Hủy cả đơn phát `order.line_cancelled` cho từng nhà bán: dùng lại nguyên
+  đường đảo sổ và duyệt hoàn tiền của P3-96.
+- Đơn trả trước chưa trả tiền giữ `PENDING_PAYMENT` khi một gói bị hủy.
+- `MarkPaid` nhận tiền cho đơn trả trước đã hủy; đơn giữ `CANCELLED`.
+- `order.paid` v2 ghi đủ số tiền đã về và mang khoản trả thừa.
+- Đối soát hỏi mốc thu tiền thay vì trạng thái, nên không bỏ sót đơn đã hủy.
+
+Mọi khoản hoàn vẫn do **quản trị viên duyệt**.
+
+**Kiểm chứng:** bài đầu-cuối cho từng thứ tự trên, khách hủy và quản trị viên
+hủy, COD và trả trước. Tám phép phá đều đỏ — phép "bỏ dồn phần dư" ban đầu
+XANH vì chưa bài nào có khoản giảm chưa phân bổ xuống dòng.
+
+**Giới hạn:**
+
+- Khách trả tiền sau khi một gói bị hủy vẫn bị thu số tiền LÚC ĐẶT rồi chờ
+  hoàn phần thừa. Khi nối cổng thanh toán thật thì nên cập nhật số tiền ở
+  phiên của cổng.
+- Đơn hủy trước bản này không tự sinh yêu cầu hoàn tiền.
+- Ý định thanh toán của đơn đã hủy vẫn được đếm là "chờ thu quá hạn".
+
+---
+
 ## 6. FUTURE — không làm trong giai đoạn này
 
 20 thao tác đã có đặc tả nhưng **không cài đặt bây giờ**. Đặc tả giữ

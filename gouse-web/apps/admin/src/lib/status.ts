@@ -42,6 +42,12 @@ const SETTLEMENT_TONES: Record<string, Tone> = {
   PAID: "success",
 };
 
+const REFUND_REQUEST_TONES: Record<string, Tone> = {
+  // PENDING cần người duyệt: khách đang chờ tiền của mình.
+  PENDING: "warning",
+  APPROVED: "success",
+};
+
 // Nhận `undefined` vì kiểu sinh từ OpenAPI cho biết `status` không phải
 // trường bắt buộc. Ép kiểu để làm TypeScript im lặng chỉ giấu vấn đề tới
 // lúc chạy.
@@ -55,4 +61,8 @@ export function orderTone(status: string | undefined): Tone {
 
 export function settlementTone(status: string | undefined): Tone {
   return status ? SETTLEMENT_TONES[status] ?? "neutral" : "neutral";
+}
+
+export function refundRequestTone(status: string | undefined): Tone {
+  return status ? REFUND_REQUEST_TONES[status] ?? "neutral" : "neutral";
 }

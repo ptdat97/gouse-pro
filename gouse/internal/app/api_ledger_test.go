@@ -76,6 +76,7 @@ func (a *apiTest) registerReceivers(bus *eventbus.Dispatcher, log *slog.Logger) 
 	bus.Subscribe(payment.NewRevenueHandler(
 		a.mods.payment, payment.NewSellerKind(a.mods.seller), log))
 	bus.Subscribe(payment.NewSellerReleaseHandler(a.mods.payment, log))
+	bus.Subscribe(payment.NewLineCancellationHandler(a.mods.payment))
 
 	// Hai bên nhận của `order.paid` — ADR-0018. Thiếu chúng thì đơn trả
 	// trước bị khóa vĩnh viễn và tiền mặt không bao giờ được ghi nhận.

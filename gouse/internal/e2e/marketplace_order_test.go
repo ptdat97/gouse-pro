@@ -134,6 +134,7 @@ func newWorld(t *testing.T) *world {
 	// `w` tự đóng vai cổng "nhà bán nội bộ hay bên ngoài" — cùng nguồn cờ
 	// mà checkout dùng, nên hai bên không thể lệch nhau trong bài test.
 	bus.Subscribe(payment.NewRevenueHandler(payModule, w, log))
+	bus.Subscribe(payment.NewLineCancellationHandler(payModule))
 	bus.Subscribe(order.NewProgressHandler(ordModule, log))
 	bus.Subscribe(inventory.NewCommitHandler(invModule, log))
 	bus.Subscribe(inventory.NewReleaseHandler(invModule, w, log))

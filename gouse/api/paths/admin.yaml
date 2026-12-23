@@ -1179,7 +1179,7 @@ audit_log:
         in: query
         schema:
           type: string
-          enum: [LEDGER, INVENTORY, SELLER, CREATOR, CUSTOMER, CONTENT, ORDER, CONFIG, SETTLEMENT]
+          enum: [LEDGER, INVENTORY, SELLER, CREATOR, CUSTOMER, CONTENT, ORDER, CONFIG, SETTLEMENT, REFUND]
       - name: action
         in: query
         schema:
@@ -1773,6 +1773,106 @@ settlement_mark_paid:
               properties:
                 settlement:
                   $ref: '../components/schemas.yaml#/Settlement'
+      '400':
+        $ref: '../components/common.yaml#/responses/BadRequest'
+      '401':
+        $ref: '../components/common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+      '404':
+        $ref: '../components/common.yaml#/responses/NotFound'
+      '409':
+        $ref: '../components/common.yaml#/responses/Conflict'
+
+# ---------------------------------------------------------------------
+# Hoàn tiền cho khách khi phần hàng đã trả tiền không được giao (P3-96, P3-97).
+# ---------------------------------------------------------------------
+
+refund_requests:
+  get:
+    tags: [Admin]
+    summary: Danh sách yêu cầu hoàn tiền
+    description: |
+      Khách **đã trả tiền** cho phần hàng không được giao: một nhà bán hủy gói
+      của họ, hoặc cả đơn bị hủy. Hệ thống tự mở yêu cầu theo từng nhà bán;
+      tiền KHÔNG tự hoàn, quản trị viên phải duyệt.
+
+      Đơn chưa thu tiền không sinh yêu cầu. Khách trả tiền SAU khi hàng đã bị
+      hủy thì yêu cầu mở vào lúc tiền về.
+
+      `status` lạ trả mảng rỗng, không trả mọi yêu cầu.
+
+      Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`.
+    operationId: listRefundRequests
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/Limit'
+      - name: status
+        in: query
+        description: Thiếu tham số = mọi trạng thái.
+        schema:
+          type: string
+          enum: [PENDING, APPROVED]
+    responses:
+      '200':
+        description: Danh sách yêu cầu, mới nhất trước
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '../components/schemas.yaml#/RefundRequest'
+      '401':
+        $ref: '../components/common.yaml#/responses/Unauthorized'
+      '403':
+        $ref: '../components/common.yaml#/responses/Forbidden'
+
+refund_request_approve:
+  post:
+    tags: [Admin]
+    summary: Duyệt hoàn tiền cho khách
+    description: |
+      Chuyển yêu cầu `PENDING` → `APPROVED` và ghi khoản phải trả khách vào sổ
+      cái, trong cùng một giao dịch với vết kiểm toán.
+
+      Endpoint này **KHÔNG chuyển tiền**. Việc chuyển xảy ra ngoài hệ thống.
+
+      `409 CONFLICT` khi yêu cầu đã được duyệt.
+
+      Yêu cầu: vai trò `ADMIN` hoặc `OPS_FINANCE`, `reason` tối thiểu 20 ký
+      tự, `Idempotency-Key`. Người duyệt lấy TỪ TOKEN.
+    operationId: approveRefundRequest
+    security:
+      - bearerAuth: []
+    parameters:
+      - $ref: '../components/common.yaml#/parameters/IdempotencyKey'
+      - name: refund_request_id
+        in: path
+        required: true
+        schema:
+          $ref: '../components/common.yaml#/schemas/Id'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SettlementSignRequest'
+    responses:
+      '200':
+        description: Đã duyệt
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refund_request]
+              properties:
+                refund_request:
+                  $ref: '../components/schemas.yaml#/RefundRequest'
       '400':
         $ref: '../components/common.yaml#/responses/BadRequest'
       '401':

@@ -134,9 +134,9 @@ Nhưng cũng không nhồi toàn bộ aggregate — chỉ những gì bên nhậ
 | `checkout.started` | Bắt đầu thanh toán, **hàng ĐÃ giữ xong** | checkout_id, cart_id | analytics — **KHÔNG phải inventory**, xem ghi chú dưới |
 | `checkout.expired` | Hết hạn | checkout_id | analytics, notification — inventory đã được nhả đồng bộ |
 | **`order.placed`** | Đơn được tạo | order_id, lines, total, customer | **rất nhiều** — xem mục 5 |
-| `order.paid` | Thanh toán thành công | order_id, payment_id, amount | fulfillment, payment, notification |
-| `order.cancelled` | Hủy toàn bộ | order_id, reason | inventory, payment, notification |
-| `order.line_cancelled` | Hủy một phần | order_id, order_line_id, quantity | inventory, payment |
+| `order.paid` (v2) | Thu được tiền, kể cả khi đơn đã hủy | order_id, order_number, customer_id, payment_method, amount, currency, paid_at, refunds | fulfillment, payment, affiliate |
+| `order.cancelled` | Hủy toàn bộ | order_id, order_number, reason, cancelled_at | fulfillment, promotion, affiliate — phần TIỀN đi bằng `order.line_cancelled` |
+| `order.line_cancelled` | Phần hàng của một nhà bán không được giao: họ hủy gói, hoặc cả đơn bị hủy | order_id, order_number, seller_id, order_line_ids, gross_amount, discount_amount, shipping_amount, refund_amount, currency | payment — kho và hoa hồng nghe thẳng gói bị hủy |
 | `order.completed` | Hoàn tất (hết hạn đổi trả) | order_id | payment (chuyển số dư), loyalty |
 
 ### Ghi chú quan trọng: giữ hàng KHÔNG đi qua event

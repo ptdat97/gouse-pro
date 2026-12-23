@@ -92,6 +92,7 @@ const (
 	PrefixAuditLog          Prefix = "aud"
 	PrefixWebhookEvent      Prefix = "whk"
 	PrefixReturnRequest     Prefix = "ret"
+	PrefixRefundRequest     Prefix = "rfr"
 	PrefixReturnLine        Prefix = "rtl"
 )
 

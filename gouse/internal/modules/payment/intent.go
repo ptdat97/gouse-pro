@@ -147,7 +147,7 @@ type SettlementDiscrepancyView struct {
 // Xem `application.ReconcileCaptured`.
 func (m *Module) ReconcileCaptured(
 	ctx context.Context, since time.Time, limit int,
-	orderStatus func(ctx context.Context, orderID string) (string, error),
+	orderStatus func(ctx context.Context, orderID string) (status string, paid bool, err error),
 ) ([]SettlementDiscrepancyView, error) {
 	discrepancies, err := m.svc.ReconcileCaptured(ctx, since, limit, orderStatus)
 	if err != nil {

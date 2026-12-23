@@ -15,6 +15,7 @@ import {
   dateTime,
   money,
   orderStatusLabel,
+  returnWindowLabel,
   shipmentStatusLabel,
 } from "@/lib/format";
 import { useShop } from "@/lib/shop";
@@ -86,6 +87,8 @@ export default function OrderDetailPage({
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!order) return <p className="muted">Đang tải…</p>;
 
+  const returnWindow = returnWindowLabel(order);
+
   return (
     <div>
       {justPlaced && (
@@ -100,6 +103,7 @@ export default function OrderDetailPage({
         <Badge>{orderStatusLabel(order.status)}</Badge>{" "}
         <span className="muted">Đặt lúc {dateTime(order.placed_at)}</span>
       </p>
+      {returnWindow && <p>{returnWindow}</p>}
 
       <section className="panel">
         <h2>Sản phẩm</h2>

@@ -67,6 +67,8 @@ var checkedEnumPairs = []enumPair{
 		false, "cách giao đã chọn — thêm ở P3-73"},
 	{"components/schemas.yaml#/OrderLineSummary/properties/status", "modules/order/domain", "LineStatus",
 		false, "trạng thái dòng đơn"},
+	{"components/schemas.yaml#/OrderDetailLine/properties/status", "modules/order/domain", "LineStatus",
+		false, "trạng thái dòng trong chi tiết đơn — trang đọc nó để ghi \"đã hủy\""},
 	{"components/schemas.yaml#/LedgerLine/properties/account_type", "modules/payment/domain", "AccountType",
 		false, "tài khoản sổ cái — đã lệch một lần, xem P3-61"},
 	{"components/schemas.yaml#/LedgerLine/properties/direction", "modules/payment/domain", "Direction",
@@ -77,6 +79,12 @@ var checkedEnumPairs = []enumPair{
 			"`Settlement/properties/status` ngay dưới, và ghép CẢ HAI chứ " +
 			"không chỉ một: tham số lọc khai một trạng thái mà miền không " +
 			"có là một ô lọc không bao giờ ra kết quả"},
+	{"paths/admin.yaml#/refund_requests/get/parameters/name/schema",
+		"modules/payment/domain", "RefundRequestStatus",
+		false, "lọc danh sách yêu cầu hoàn tiền theo trạng thái"},
+	{"components/schemas.yaml#/RefundRequest/properties/status",
+		"modules/payment/domain", "RefundRequestStatus",
+		false, "trạng thái yêu cầu hoàn tiền"},
 	{"components/schemas.yaml#/Settlement/properties/status", "modules/payment/domain", "SettlementStatus",
 		false, "trạng thái đợt đối soát — đã lệch một lần, xem P3-60"},
 	{"components/schemas.yaml#/ProductDetail/properties/product_type", "modules/catalog/domain", "ProductType",
@@ -123,4 +131,4 @@ var unpairedEnums = map[string]string{
 //
 // Nó KHÔNG phải lời hứa rằng phần còn lại đã được kiểm. Công cụ in ra con
 // số ấy ở chế độ `-v` để không ai nhầm.
-const ungatedEnums = 63
+const ungatedEnums = 62

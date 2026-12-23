@@ -96,6 +96,18 @@ type EventPublisher interface {
 	// tồn tại. Đúng lỗi mà `inventory.ReleaseOnFulfillmentCancelled` mô
 	// tả, chỉ khác điểm vào.
 	PublishOrderCancelled(ctx context.Context, in OrderCancelled) error
+
+	// PublishLinesCancelled phát `order.line_cancelled` cho phần hàng của MỘT
+	// nhà bán không được giao, dù vì họ hủy gói hay cả đơn bị hủy. Payment nghe để đảo doanh thu và mở yêu cầu hoàn tiền.
+	PublishLinesCancelled(ctx context.Context, in LinesCancelled) error
+}
+
+// LinesCancelled là dữ liệu của event `order.line_cancelled`.
+type LinesCancelled struct {
+	OrderID     ids.ID
+	OrderNumber string
+
+	domain.LineCancellation
 }
 
 // OrderCancelled là dữ liệu của event `order.cancelled`.
@@ -119,6 +131,9 @@ type OrderPaid struct {
 	Total         money.Money
 	Currency      string
 	PaidAt        time.Time
+
+	// Refunds là phần khách trả thừa vì có hàng bị hủy trước khi tiền về.
+	Refunds []domain.SellerRefund
 }
 
 // ReturnWindowPort cấp thời hạn đổi trả từ cấu hình vận hành.
@@ -454,9 +469,12 @@ func (s *Service) MarkPaid(ctx context.Context, orderID ids.ID) error {
 			OrderNumber:   o.OrderNumber(),
 			CustomerID:    o.CustomerID(),
 			PaymentMethod: string(o.PaymentMethod()),
-			Total:         o.Total(),
-			Currency:      string(o.Currency()),
-			PaidAt:        now,
+			// Số tiền THẬT SỰ về, không phải tổng còn lại sau khi hủy một phần:
+			// ý định thanh toán đóng băng con số lúc đặt.
+			Total:    o.PlacedTotal(),
+			Currency: string(o.Currency()),
+			PaidAt:   now,
+			Refunds:  o.RefundsOwedAtPayment(),
 		})
 	})
 }
@@ -560,7 +578,8 @@ func (s *Service) CancelOrderAsAdmin(
 	if err != nil {
 		return nil, err
 	}
-	if err := o.Cancel(s.clock.Now()); err != nil {
+	cancellations, err := o.CancelAllLines("", s.clock.Now())
+	if err != nil {
 		return nil, err
 	}
 
@@ -574,7 +593,7 @@ func (s *Service) CancelOrderAsAdmin(
 		}); err != nil {
 			return err
 		}
-		return s.publishOrderCancelled(txCtx, o, in.Reason)
+		return s.publishOrderCancelled(txCtx, o, in.Reason, cancellations)
 	})
 	if err != nil {
 		return nil, err
@@ -607,7 +626,8 @@ func (s *Service) CancelOwnOrder(
 	if err != nil {
 		return nil, err
 	}
-	if err := o.CancelWithReason(reason, s.clock.Now()); err != nil {
+	cancellations, err := o.CancelAllLines(reason, s.clock.Now())
+	if err != nil {
 		return nil, err
 	}
 
@@ -623,7 +643,7 @@ func (s *Service) CancelOwnOrder(
 		return o, nil
 	}
 	if err := s.orders.UpdateWithAudit(ctx, o, func(txCtx context.Context) error {
-		return s.publishOrderCancelled(txCtx, o, reason)
+		return s.publishOrderCancelled(txCtx, o, reason, cancellations)
 	}); err != nil {
 		return nil, err
 	}
@@ -637,16 +657,42 @@ func (s *Service) CancelOwnOrder(
 // hàng không bao giờ được nhả.
 func (s *Service) publishOrderCancelled(
 	ctx context.Context, o *domain.Order, reason string,
+	cancellations []domain.LineCancellation,
 ) error {
 	if s.events == nil {
 		return nil
 	}
-	return s.events.PublishOrderCancelled(ctx, OrderCancelled{
+	if err := s.events.PublishOrderCancelled(ctx, OrderCancelled{
 		OrderID:     o.ID(),
 		OrderNumber: o.OrderNumber(),
 		Reason:      reason,
 		CancelledAt: s.clock.Now(),
-	})
+	}); err != nil {
+		return err
+	}
+
+	// Phần TIỀN đi bằng `order.line_cancelled`, cùng event với khi nhà bán hủy
+	// gói: payment chỉ có MỘT đường đảo doanh thu và mở yêu cầu hoàn tiền.
+	//
+	// Đơn không đến từ phiên thanh toán nào thì không có bút toán doanh thu
+	// để đảo — `checkout.completed` là thứ ghi nó.
+	if o.SourceCheckoutID().IsZero() {
+		return nil
+	}
+	return s.publishLinesCancelled(ctx, o, cancellations)
+}
+
+func (s *Service) publishLinesCancelled(
+	ctx context.Context, o *domain.Order, cancellations []domain.LineCancellation,
+) error {
+	for _, c := range cancellations {
+		if err := s.events.PublishLinesCancelled(ctx, LinesCancelled{
+			OrderID: o.ID(), OrderNumber: o.OrderNumber(), LineCancellation: c,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ApplyFulfillmentProgress tính lại trạng thái tổng hợp từ tiến độ các
@@ -663,6 +709,19 @@ func (s *Service) ApplyFulfillmentProgress(
 		return err
 	}
 	now := s.clock.Now()
+
+	// Hủy DÒNG trước, tính trạng thái và thu COD sau: cả hai việc sau đọc
+	// tổng tiền và số dòng còn hiệu lực.
+	var cancellations []domain.LineCancellation
+	for _, p := range progress {
+		if !p.Cancelled {
+			continue
+		}
+		if c, ok := o.CancelUnfulfilledLines(p.LineIDs, now); ok {
+			cancellations = append(cancellations, c)
+		}
+	}
+
 	changed := o.RecalculateStatus(progress, now)
 
 	// COD: TIỀN VỀ LÚC GIAO.
@@ -690,19 +749,25 @@ func (s *Service) ApplyFulfillmentProgress(
 		}
 	}
 
-	if !changed && !collected {
+	if !changed && !collected && len(cancellations) == 0 {
 		return nil
 	}
 
 	// Không có gì để phát thì ghi thẳng.
-	if !collected || s.events == nil {
+	if s.events == nil || (!collected && len(cancellations) == 0) {
 		return s.orders.Update(ctx, o)
 	}
 
-	// Mốc thu tiền và `order.paid` vào CÙNG một giao dịch — cùng lý do
-	// như `MarkPaid`: ghi rời sẽ để lại đơn đã thu tiền mà sổ cái không
-	// biết, và không tiến trình nào đi tìm.
+	// Dòng hủy, mốc thu tiền và event vào CÙNG một giao dịch — cùng lý do
+	// như `MarkPaid`: ghi rời sẽ để lại đơn đã đổi mà sổ cái không biết, và
+	// không tiến trình nào đi tìm.
 	return s.orders.UpdateWithAudit(ctx, o, func(txCtx context.Context) error {
+		if err := s.publishLinesCancelled(txCtx, o, cancellations); err != nil {
+			return err
+		}
+		if !collected {
+			return nil
+		}
 		return s.events.PublishOrderPaid(txCtx, OrderPaid{
 			OrderID:       o.ID(),
 			OrderNumber:   o.OrderNumber(),

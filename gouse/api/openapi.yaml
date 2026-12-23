@@ -242,6 +242,10 @@ paths:
     $ref: './paths/admin.yaml#/settlement_confirm'
   /api/v1/admin/settlements/{settlement_id}/mark-paid:
     $ref: './paths/admin.yaml#/settlement_mark_paid'
+  /api/v1/admin/refund-requests:
+    $ref: './paths/admin.yaml#/refund_requests'
+  /api/v1/admin/refund-requests/{refund_request_id}/approve:
+    $ref: './paths/admin.yaml#/refund_request_approve'
   /api/v1/admin/payouts:
     $ref: './paths/admin.yaml#/payouts'
   /api/v1/admin/inventory/adjustments:

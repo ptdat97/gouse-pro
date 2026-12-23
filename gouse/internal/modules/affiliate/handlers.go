@@ -52,6 +52,9 @@ func (h *AttributeOnOrderPaid) EventTypes() []string {
 	return []string{eventbus.TypeOrderPaid}
 }
 
+// MaxEventVersion: v2 thêm khoản khách trả thừa, thứ bên nhận này không dùng.
+func (h *AttributeOnOrderPaid) MaxEventVersion(string) int { return 2 }
+
 type orderPaidPayload struct {
 	OrderID string `json:"order_id"`
 }

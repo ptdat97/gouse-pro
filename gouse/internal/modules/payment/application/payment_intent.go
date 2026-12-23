@@ -155,12 +155,13 @@ type SettlementDiscrepancy struct {
 	OrderStatus string
 }
 
-// OrderStatusFunc trả trạng thái hiện tại của một đơn.
+// OrderStatusFunc trả trạng thái hiện tại của một đơn, và đơn đã ghi nhận thu
+// tiền hay chưa.
 //
 // Truyền vào từ BÊN GỌI thay vì để payment tự hỏi order: chiều phụ thuộc
 // đã là order → payment, và gọi ngược tạo phụ thuộc vòng. Tiến trình
 // worker là nơi biết cả hai module.
-type OrderStatusFunc func(ctx context.Context, orderID string) (string, error)
+type OrderStatusFunc func(ctx context.Context, orderID string) (status string, paid bool, err error)
 
 // ReconcileCaptured tìm các đơn ĐÃ THU TIỀN mà trạng thái đơn chưa theo kịp.
 //
@@ -176,8 +177,7 @@ type OrderStatusFunc func(ctx context.Context, orderID string) (string, error)
 //
 // # Vì sao bất nhất ở đây là tín hiệu SẠCH
 //
-// Không có ca hợp lệ nào cho "intent CAPTURED mà đơn vẫn PENDING_PAYMENT":
-// tiền đã vào tài khoản mà khách vẫn thấy đơn chờ thanh toán. Nên cảnh báo
+// Không có ca hợp lệ nào cho "intent CAPTURED mà đơn chưa ghi nhận thu tiền". Nên cảnh báo
 // này không bao giờ kêu oan — khác hẳn "intent chờ thu quá hạn", thứ phần
 // lớn chỉ là khách bỏ giữa chừng.
 func (s *Service) ReconcileCaptured(
@@ -194,7 +194,7 @@ func (s *Service) ReconcileCaptured(
 
 	var discrepancies []SettlementDiscrepancy
 	for _, p := range captured {
-		tt, err := status(ctx, p.OrderID().String())
+		orderStatus, paid, err := status(ctx, p.OrderID().String())
 		if err != nil {
 			// Đơn tra không ra là bất nhất NẶNG HƠN, không phải lý do bỏ
 			// qua: có tiền thu cho một mã đơn không đọc được.
@@ -205,13 +205,16 @@ func (s *Service) ReconcileCaptured(
 			})
 			continue
 		}
-		if tt != "PENDING_PAYMENT" {
-			continue // đơn đã đi tiếp — đúng như mong đợi
+		// Hỏi MỐC THU TIỀN, không hỏi trạng thái: tiền về cho đơn đã hủy thì
+		// trạng thái vẫn là CANCELLED, và so với PENDING_PAYMENT sẽ bỏ sót
+		// đúng ca khách mất tiền mà không ai biết (P3-97).
+		if paid {
+			continue // đơn đã ghi nhận — đúng như mong đợi
 		}
 		discrepancies = append(discrepancies, SettlementDiscrepancy{
 			IntentID: p.ID().String(), OrderID: p.OrderID().String(),
 			Amount: p.Amount().Amount(), Currency: string(p.Amount().Currency()),
-			CapturedAt: p.CapturedAt(), OrderStatus: tt,
+			CapturedAt: p.CapturedAt(), OrderStatus: orderStatus,
 		})
 	}
 	return discrepancies, nil

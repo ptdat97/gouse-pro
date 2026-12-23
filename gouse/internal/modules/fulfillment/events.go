@@ -39,19 +39,30 @@ func (p *eventPublisher) PublishProgress(
 		Cancelled bool `json:"cancelled"`
 		Delivered bool `json:"delivered"`
 		Shipped   bool `json:"shipped"`
+
+		OrderLineIDs []string `json:"order_line_ids"`
 	}
 
 	progress := make([]lineProgress, 0, len(in.Progress))
 	for _, pr := range in.Progress {
+		lineIDs := make([]string, 0, len(pr.OrderLineIDs))
+		for _, id := range pr.OrderLineIDs {
+			lineIDs = append(lineIDs, id.String())
+		}
 		progress = append(progress, lineProgress{
 			Cancelled: pr.Cancelled,
 			Delivered: pr.Delivered,
 			Shipped:   pr.Shipped,
+
+			OrderLineIDs: lineIDs,
 		})
 	}
 
 	// PHIÊN BẢN 2 — thêm `shipping_method`, thứ payment bắt buộc phải có
 	// để ghi nghĩa vụ trả hãng vận chuyển lúc bàn giao.
+	//
+	// PHIÊN BẢN 3 — thêm `order_line_ids` cho mỗi gói, để order hủy đúng
+	// dòng khi một nhà bán không giao (P3-96).
 	e, err := eventbus.NewEvent(
 		eventbus.TypeFulfillmentProgress,
 		eventbus.AggregateFulfillment,
@@ -95,7 +106,7 @@ func (p *eventPublisher) PublishProgress(
 
 	// CorrelationID là mã đơn: mọi việc xảy ra sau khi đặt hàng đều truy
 	// ngược được về một đơn cụ thể.
-	e = e.WithVersion(2)
+	e = e.WithVersion(3)
 	e = e.WithTrace(in.OrderID.String(), "")
 
 	// Phát bằng giao dịch riêng: bước chuyển trạng thái đã ghi xong trước
@@ -455,6 +466,9 @@ func (h *UnlockOnOrderPaid) Name() string {
 func (h *UnlockOnOrderPaid) EventTypes() []string {
 	return []string{eventbus.TypeOrderPaid}
 }
+
+// MaxEventVersion: v2 thêm khoản khách trả thừa, thứ bên nhận này không dùng.
+func (h *UnlockOnOrderPaid) MaxEventVersion(string) int { return 2 }
 
 type orderPaidPayload struct {
 	OrderID string `json:"order_id"`

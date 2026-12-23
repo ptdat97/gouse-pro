@@ -38,6 +38,7 @@ var (
 	ErrInvalidReason      = errors.New("returns: lý do trả hàng không hợp lệ")
 	ErrMissingReason      = errors.New("returns: phải nêu lý do từ chối")
 	ErrVersionConflict    = errors.New("returns: yêu cầu vừa bị thay đổi, hãy đọc lại")
+	ErrLineNotActive      = errors.New("returns: dòng hàng đã hủy, không có gì để trả")
 	ErrDuplicateLine      = errors.New("returns: dòng hàng này đã có yêu cầu trả")
 	ErrQuantityExceeded   = errors.New("returns: số lượng xin trả vượt số đã mua")
 	ErrGoodsNotReceived   = errors.New("returns: chưa nhận được hàng, không kiểm định được")

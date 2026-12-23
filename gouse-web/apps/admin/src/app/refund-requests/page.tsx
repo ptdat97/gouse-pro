@@ -1,0 +1,203 @@
+"use client";
+
+import {
+  approveRefundRequest,
+  isApiError,
+  listRefundRequests,
+  type AdminRefundRequest,
+} from "@fc/api-client";
+import { Alert, Badge, Button, ReasonDialog, Table, type Column } from "@fc/ui";
+import * as React from "react";
+
+import { Shell } from "@/components/shell";
+import { dateTime, money, shortId } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { refundRequestTone } from "@/lib/status";
+
+/**
+ * Trang HOÀN TIỀN KHÁCH — phần hàng đã trả tiền mà không được giao
+ * (P3-96: nhà bán hủy gói; P3-97: cả đơn bị hủy).
+ *
+ * Hệ thống tự mở yêu cầu, nhưng KHÔNG tự hoàn: mỗi khoản cần một người duyệt
+ * và một lý do. Không có nút từ chối — khách đã trả cho món không được giao,
+ * nên khoản này luôn phải hoàn.
+ */
+export default function RefundRequestsPage() {
+  return (
+    <Shell>
+      <RefundRequestsView />
+    </Shell>
+  );
+}
+
+const FILTERS = [
+  { value: "PENDING", label: "Chờ duyệt" },
+  { value: "APPROVED", label: "Đã duyệt" },
+  { value: "", label: "Tất cả" },
+];
+
+function RefundRequestsView() {
+  const { api } = useSession();
+  // Mở ra là thấy việc CẦN LÀM, không phải toàn bộ lịch sử.
+  const [status, setStatus] = React.useState("PENDING");
+  const [rows, setRows] = React.useState<AdminRefundRequest[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const [pending, setPending] = React.useState<AdminRefundRequest | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+
+  const load = React.useCallback(
+    async (wanted: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await listRefundRequests(api, { status: wanted || undefined });
+        setRows(res.data ?? []);
+      } catch (e) {
+        setError(errorText(e));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [api],
+  );
+
+  React.useEffect(() => {
+    void load(status);
+  }, [load, status]);
+
+  async function onConfirm(reason: string) {
+    if (!pending) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      await approveRefundRequest(api, pending.id, reason, crypto.randomUUID());
+      setPending(null);
+      await load(status);
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const columns: Column<AdminRefundRequest>[] = [
+    {
+      header: "Đơn hàng",
+      cell: (r) => <span className="mono">{r.order_number}</span>,
+    },
+    {
+      header: "Gian hàng",
+      cell: (r) => <span className="mono">{shortId(r.seller_id)}</span>,
+    },
+    { header: "Mở lúc", cell: (r) => dateTime(r.created_at) },
+    {
+      header: "Trạng thái",
+      cell: (r) => <Badge tone={refundRequestTone(r.status)}>{r.status}</Badge>,
+    },
+    {
+      header: "Hoàn khách",
+      numeric: true,
+      cell: (r) => <strong>{money(r.amount)}</strong>,
+    },
+    {
+      header: "Người duyệt",
+      cell: (r) =>
+        r.approved_by ? (
+          <small className="muted">
+            <span className="mono">{shortId(r.approved_by)}</span>
+            {" · "}
+            {dateTime(r.approved_at)}
+          </small>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      header: "",
+      cell: (r) =>
+        r.status === "PENDING" ? (
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setActionError(null);
+              setPending(r);
+            }}
+          >
+            Duyệt
+          </Button>
+        ) : null,
+    },
+  ];
+
+  return (
+    <>
+      <div className="page__header">
+        <div>
+          <h1>Hoàn tiền khách</h1>
+          <p className="page__lead">
+            Khách đã trả tiền cho phần hàng không được giao. Đơn hủy cả thì mỗi
+            gian hàng là một dòng. Mỗi lần duyệt cần lý do và được ghi vào nhật
+            ký thao tác.
+          </p>
+        </div>
+      </div>
+
+      <div className="toolbar">
+        {FILTERS.map((f) => (
+          <Button
+            key={f.value}
+            type="button"
+            variant={status === f.value ? "primary" : undefined}
+            onClick={() => setStatus(f.value)}
+          >
+            {f.label}
+          </Button>
+        ))}
+      </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {loading ? (
+        <p>Đang tải…</p>
+      ) : (
+        <Table
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          empty="Không có yêu cầu hoàn tiền nào."
+        />
+      )}
+
+      {pending && (
+        <ReasonDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPending(null);
+          }}
+          title="Duyệt hoàn tiền"
+          warning="Bước này KHÔNG chuyển tiền — chỉ ghi khoản phải trả khách vào sổ cái. Duyệt rồi không rút lại được."
+          impact={
+            <>
+              Đơn <span className="mono">{pending.order_number}</span> · hoàn{" "}
+              <strong>{money(pending.amount)}</strong>
+            </>
+          }
+          confirmLabel="Duyệt hoàn tiền"
+          confirmTone="danger"
+          serverError={actionError}
+          submitting={submitting}
+          onConfirm={(reason) => void onConfirm(reason)}
+        />
+      )}
+    </>
+  );
+}
+
+function errorText(e: unknown): string {
+  if (isApiError(e)) return e.message;
+  return "Không kết nối được máy chủ. Thử lại sau.";
+}

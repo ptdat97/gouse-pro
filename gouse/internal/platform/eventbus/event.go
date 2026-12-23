@@ -235,6 +235,12 @@ const (
 	TypeOrderPaid      = "order.paid"
 	TypeOrderCancelled = "order.cancelled"
 
+	// TypeOrderLineCancelled: MỘT nhà bán không giao phần của họ, đơn còn lại
+	// vẫn đi tiếp. Payment đảo doanh thu phần ấy và mở yêu cầu hoàn tiền.
+	//
+	// KHÔNG phát khi hủy cả đơn — đó là `order.cancelled`.
+	TypeOrderLineCancelled = "order.line_cancelled"
+
 	// KHÔNG có `order.placed`.
 	//
 	// Nó từng được khai ở đây và KHÔNG chỗ nào phát, KHÔNG ai nghe, suốt

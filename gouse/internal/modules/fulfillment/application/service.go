@@ -173,6 +173,10 @@ type LineProgress struct {
 	Cancelled bool
 	Delivered bool
 	Shipped   bool
+
+	// OrderLineIDs là dòng đơn đi trong gói này. Module order cần nó để hủy
+	// ĐÚNG dòng khi gói bị hủy.
+	OrderLineIDs []ids.ID
 }
 
 // Service là tầng application của module fulfillment.
@@ -509,6 +513,8 @@ func (s *Service) publishProgress(ctx context.Context, changed *domain.Fulfillme
 			Cancelled: fo.Status() == domain.FOCancelled,
 			Delivered: fo.Status() == domain.FODelivered || fo.Status() == domain.FOCompleted,
 			Shipped:   fo.Status().IsShipped(),
+
+			OrderLineIDs: fo.LineIDs(),
 		})
 	}
 

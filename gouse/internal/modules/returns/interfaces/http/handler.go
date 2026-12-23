@@ -377,6 +377,9 @@ func translate(err error) error {
 	case errors.Is(err, domain.ErrQuantityExceeded):
 		return apierror.New(apierror.CodeValidationFailed,
 			"Số lượng xin trả vượt số đã mua")
+	case errors.Is(err, domain.ErrLineNotActive):
+		return apierror.New(apierror.CodeConflict,
+			"Món này đã bị hủy trước khi giao nên không trả hàng được")
 	case errors.Is(err, domain.ErrDuplicateLine):
 		return apierror.New(apierror.CodeConflict,
 			"Món này đã có yêu cầu trả hàng đang xử lý")

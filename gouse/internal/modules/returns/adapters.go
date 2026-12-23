@@ -97,6 +97,7 @@ func (a *orderAdapter) GetOrderForReturn(
 		ord.Lines = append(ord.Lines, application.OrderLine{
 			ID: ids.ID(l.ID), SKUID: ids.ID(l.SKUID), SellerID: ids.ID(l.SellerID),
 			Quantity: l.Quantity, LineTotal: total,
+			Active:           l.Status == order.LineStatusActive,
 			TotalAdjustments: adjustments, Commission: commission,
 		})
 	}

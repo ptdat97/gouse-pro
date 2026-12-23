@@ -425,10 +425,15 @@ func (m *Module) ApplyFulfillmentProgress(
 
 	out := make([]domain.FulfillmentProgress, 0, len(progress))
 	for _, p := range progress {
+		lineIDs := make([]ids.ID, 0, len(p.LineIDs))
+		for _, l := range p.LineIDs {
+			lineIDs = append(lineIDs, ids.ID(l))
+		}
 		out = append(out, domain.FulfillmentProgress{
 			Cancelled: p.Cancelled,
 			Delivered: p.Delivered,
 			Shipped:   p.Shipped,
+			LineIDs:   lineIDs,
 		})
 	}
 
@@ -509,11 +514,12 @@ func toOrderView(o *domain.Order) OrderView {
 		Status:          string(o.Status()),
 		Lines:           views,
 		Subtotal:        toAmount(o.Subtotal()),
-		ShippingFee:     toAmount(o.ShippingFee()),
-		DiscountAmount:  toAmount(o.DiscountAmount()),
+		ShippingFee:     toAmount(o.EffectiveShippingFee()),
+		DiscountAmount:  toAmount(o.EffectiveDiscount()),
 		TaxAmount:       toAmount(o.TaxAmount()),
 		Total:           toAmount(o.Total()),
 		PaymentMethod:   string(o.PaymentMethod()),
+		Paid:            o.IsPaid(),
 		PlacedAt:        formatTime(o.PlacedAt()),
 		CompletedAt:     formatTime(o.CompletedAt()),
 		DeliveredAt:     formatTime(o.DeliveredAt()),

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/fashion-commerce/platform/internal/kernel/ids"
 	"github.com/fashion-commerce/platform/internal/kernel/money"
@@ -448,5 +449,73 @@ func TestPagingReportsHasNextPageCorrectly(t *testing.T) {
 	}
 	if got := len(body["data"].([]any)); got != 1 {
 		t.Errorf("trang cuối có %d đơn, muốn 1", got)
+	}
+}
+
+// fixedReturnWindow cấp một hạn đổi trả cố định thay cho cấu hình vận hành.
+type fixedReturnWindow time.Duration
+
+func (w fixedReturnWindow) ReturnWindow() time.Duration { return time.Duration(w) }
+
+// frozenClock đứng yên, để "còn hạn" không phụ thuộc lúc chạy test.
+type frozenClock struct{ now time.Time }
+
+func (c frozenClock) Now() time.Time { return c.now }
+
+// TestOrderDetailTellsTheReturnDeadline khóa hai trường hạn đổi trả trên dây.
+//
+// Ba câu trả lời khác nhau, và trang của khách dựa vào sự khác nhau ấy:
+// CHƯA giao thì không có mốc; còn hạn và hết hạn đều có mốc, chỉ khác
+// `can_return`. Bỏ mốc khi hết hạn sẽ làm "đã hết hạn" trông y như "chưa
+// giao", và khách không hiểu vì sao yêu cầu trả hàng bị từ chối.
+func TestOrderDetailTellsTheReturnDeadline(t *testing.T) {
+	const window = 7 * 24 * time.Hour
+	deliveredAt := time.Date(2026, 8, 13, 10, 15, 0, 0, time.UTC)
+	const deadline = "2026-08-20T10:15:00Z"
+
+	cases := []struct {
+		name         string
+		delivered    bool
+		now          time.Time
+		wantReturn   bool
+		wantDeadline any
+	}{
+		{"chưa giao", false, deliveredAt, false, nil},
+		{"còn hạn", true, deliveredAt.Add(window - time.Minute), true, deadline},
+		{"hết hạn", true, deliveredAt.Add(window + time.Minute), false, deadline},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			customerID := ids.MustNew(ids.PrefixCustomer)
+			o := newOrder(t, customerID, "0901234567")
+			if tc.delivered {
+				o.RecalculateStatus([]domain.FulfillmentProgress{
+					{Delivered: true, Shipped: true},
+				}, deliveredAt)
+			}
+
+			svc := application.NewService(application.Deps{
+				Orders:       &fakeRepo{orders: []*domain.Order{o}},
+				Clock:        frozenClock{tc.now},
+				ReturnWindow: fixedReturnWindow(window),
+			})
+			mux := http.NewServeMux()
+			orderhttp.NewCustomerHandler(svc,
+				slog.New(slog.NewTextHandler(io.Discard, nil))).Register(mux)
+
+			res, body := do(t, mux, asCustomer(httptest.NewRequest(
+				http.MethodGet, "/api/v1/orders/"+o.ID().String(), nil), customerID))
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("mã trạng thái = %d, mong 200", res.StatusCode)
+			}
+			if body["can_return"] != tc.wantReturn {
+				t.Errorf("can_return = %v, mong %v", body["can_return"], tc.wantReturn)
+			}
+			if body["return_deadline"] != tc.wantDeadline {
+				t.Errorf("return_deadline = %v, mong %v",
+					body["return_deadline"], tc.wantDeadline)
+			}
+		})
 	}
 }

@@ -45,6 +45,7 @@ const NAV: NavItem[] = [
   // phải trùng nhóm backend cho phép — nếu không người vận hành bấm vào rồi
   // nhận 403, và họ sẽ nghĩ hệ thống lỗi.
   { href: "/settlements", label: "Đợt đối soát", roles: ["OPS_FINANCE"] },
+  { href: "/refund-requests", label: "Hoàn tiền khách", roles: ["OPS_FINANCE"] },
   { href: "/audit-log", label: "Nhật ký thao tác", roles: [] },
 
   // CHỈ ADMIN: những tham số này quyết định cách hệ thống chấm điểm nhà

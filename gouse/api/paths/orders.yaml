@@ -92,9 +92,10 @@ order_detail:
     summary: Chi tiết đơn hàng
     description: |
       Khách thấy **một đơn** với **nhiều lô giao** — mỗi lô tương ứng một
-      `FulfillmentOrder` (một nguồn hàng).
+      `FulfillmentOrder` (một nguồn hàng), có trạng thái và mã vận đơn
+      riêng. Lô giao lấy ở `listOrderShipments`, không ở đây.
 
-      Mỗi lô có trạng thái, mã vận đơn và hạn đổi trả riêng.
+      **Hạn đổi trả là của cả đơn**, tính từ lúc mọi lô đã giao xong.
     operationId: getOrder
     security:
       - bearerAuth: []
@@ -121,60 +122,46 @@ order_detail:
             example:
               id: ord_01J9XABC123DEF456GHJKMNPQR
               order_number: FC-2026-08-001234
-              status: PARTIALLY_SHIPPED
+              status: DELIVERED
               placed_at: '2026-08-11T14:25:11Z'
-              shipments:
-                - fulfillment_number: FC-2026-08-001234-A
-                  seller:
-                    id: sel_01J9XABC123DEF456GHJKMNPQR
-                    name: Own Brand
-                    is_official: true
-                  status: DELIVERED
-                  tracking_number: VN123456789
-                  delivered_at: '2026-08-13T10:15:00Z'
-                  return_deadline: '2026-08-20T10:15:00Z'
-                  items:
-                    - order_line_id: oln_01J9XABC123DEF456GHJKMNPQR
-                      product_name: Áo sơ mi linen Oxford
-                      variant_description: Trắng / M
-                      quantity: 1
-                      unit_price:
-                        amount: 299000
-                        currency: VND
-                      line_total:
-                        amount: 299000
-                        currency: VND
-                      status: ACTIVE
-                - fulfillment_number: FC-2026-08-001234-B
-                  seller:
-                    id: sel_01J9XDEF456GHJKMNPQRSTVWXY
-                    name: Cửa hàng ABC
-                  status: IN_TRANSIT
-                  tracking_number: VN987654321
-                  estimated_delivery_date: '2026-08-15'
-                  items:
-                    - order_line_id: oln_01J9XDEF456GHJKMNPQRSTVWXY
-                      product_name: Giày loafer da
-                      variant_description: Nâu / 39
-                      quantity: 1
-                      unit_price:
-                        amount: 650000
-                        currency: VND
-                      line_total:
-                        amount: 650000
-                        currency: VND
-                      status: ACTIVE
+              lines:
+                - order_line_id: oln_01J9XABC123DEF456GHJKMNPQR
+                  product_name: Áo sơ mi linen Oxford
+                  variant_description: Trắng / M
+                  quantity: 1
+                  unit_price:
+                    amount: 299000
+                    currency: VND
+                  line_total:
+                    amount: 299000
+                    currency: VND
+                  status: ACTIVE
+                - order_line_id: oln_01J9XDEF456GHJKMNPQRSTVWXY
+                  product_name: Giày loafer da
+                  variant_description: Nâu / 39
+                  quantity: 1
+                  unit_price:
+                    amount: 650000
+                    currency: VND
+                  line_total:
+                    amount: 650000
+                    currency: VND
+                  status: ACTIVE
               subtotal:
                 amount: 949000
                 currency: VND
               shipping_fee:
                 amount: 30000
                 currency: VND
+              discount_amount:
+                amount: 0
+                currency: VND
               total:
                 amount: 979000
                 currency: VND
               can_cancel: false
               can_return: true
+              return_deadline: '2026-08-22T09:30:00Z'
       '403':
         $ref: '../components/common.yaml#/responses/Forbidden'
       '404':

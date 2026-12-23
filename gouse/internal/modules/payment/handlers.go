@@ -290,10 +290,20 @@ func (h *RecordPaymentOnOrderPaid) EventTypes() []string {
 	return []string{eventbus.TypeOrderPaid}
 }
 
+// MaxEventVersion: v2 thêm `refunds` — khoản khách trả thừa phải hoàn.
+func (h *RecordPaymentOnOrderPaid) MaxEventVersion(string) int { return 2 }
+
 type paymentPayload struct {
-	OrderID  string `json:"order_id"`
-	Amount   int64  `json:"amount"`
-	Currency string `json:"currency"`
+	OrderID     string `json:"order_id"`
+	OrderNumber string `json:"order_number"`
+	Amount      int64  `json:"amount"`
+	Currency    string `json:"currency"`
+
+	// Refunds có từ PHIÊN BẢN 2: phần hàng bị hủy TRƯỚC khi khách trả tiền.
+	Refunds []struct {
+		SellerID string `json:"seller_id"`
+		Amount   int64  `json:"amount"`
+	} `json:"refunds"`
 }
 
 // Handle ghi bút toán trong GIAO DỊCH của dispatcher.
@@ -313,7 +323,17 @@ func (h *RecordPaymentOnOrderPaid) Handle(ctx context.Context, e eventbus.Event)
 			"order_id", p.OrderID, "so_tien", p.Amount)
 		return nil
 	}
-	return h.module.RecordPaymentInEventTx(ctx, p.OrderID, p.Amount, p.Currency)
+	if err := h.module.RecordPaymentInEventTx(
+		ctx, p.OrderID, p.Amount, p.Currency); err != nil {
+		return err
+	}
+	for _, r := range p.Refunds {
+		if err := h.module.OpenRefundRequestInEventTx(
+			ctx, p.OrderID, p.OrderNumber, r.SellerID, r.Amount, p.Currency); err != nil {
+			return fmt.Errorf("mở yêu cầu hoàn tiền đơn %s: %w", p.OrderID, err)
+		}
+	}
+	return nil
 }
 
 // allocationsFromEvent đổi bảng phân bổ trong payload sang đầu vào của module.
@@ -380,7 +400,8 @@ func (h *RecordCarrierCostOnHandover) EventTypes() []string {
 // MaxEventVersion: cần phiên bản có `shipping_method`.
 func (h *RecordCarrierCostOnHandover) MaxEventVersion(eventType string) int {
 	if eventType == eventbus.TypeFulfillmentProgress {
-		return 2
+		// v3 thêm `order_line_ids`; bên nhận này không dùng.
+		return 3
 	}
 	return eventbus.DefaultMaxEventVersion
 }

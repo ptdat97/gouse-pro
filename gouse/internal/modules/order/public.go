@@ -325,6 +325,10 @@ type OrderView struct {
 	// "dữ liệu lỗi".
 	PaymentMethod string
 
+	// Paid cho biết tiền của đơn ĐÃ VỀ. Trục khác với `Status`: đơn đã hủy
+	// vẫn có thể đã thu tiền (P3-97).
+	Paid bool
+
 	PlacedAt    string
 	CompletedAt string
 
@@ -436,6 +440,10 @@ type FulfillmentProgressInput struct {
 
 	// Shipped đúng khi hàng đã rời kho, bao gồm cả trường hợp đã giao.
 	Shipped bool
+
+	// LineIDs là dòng đơn đi trong gói này. Gói hủy thì ĐÚNG những dòng này
+	// bị hủy; rỗng (event cũ) nghĩa là không biết, và không dòng nào bị hủy.
+	LineIDs []string
 }
 
 // ---------------------------------------------------------------- Lỗi

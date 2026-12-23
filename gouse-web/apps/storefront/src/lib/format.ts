@@ -138,6 +138,26 @@ export function availabilityLabel(a: string | undefined): string {
   }
 }
 
+/**
+ * Câu nói cho khách về hạn đổi trả của đơn, hoặc `null` khi không có gì để nói.
+ *
+ * Còn hạn hay không là do BACKEND quyết (`can_return`), không so
+ * `return_deadline` với đồng hồ của máy khách: đồng hồ sai giờ sẽ hứa một
+ * quyền mà máy chủ từ chối, hoặc giấu một quyền khách vẫn còn.
+ *
+ * Mốc vắng mặt nghĩa là đơn CHƯA giao xong — không phải đã hết hạn.
+ */
+export function returnWindowLabel(
+  order: { can_return?: boolean; return_deadline?: string },
+): string | null {
+  const { can_return: canReturn, return_deadline: deadline } = order;
+  if (!deadline || Number.isNaN(new Date(deadline).getTime())) return null;
+
+  return canReturn
+    ? `Đổi trả được đến ${dateTime(deadline)}`
+    : `Đã hết hạn đổi trả từ ${dateTime(deadline)}`;
+}
+
 /** Nhãn tiếng Việt cho trạng thái đơn hàng. */
 export function orderStatusLabel(s: string | undefined): string {
   switch (s) {

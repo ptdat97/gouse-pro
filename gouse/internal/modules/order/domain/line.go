@@ -260,6 +260,17 @@ func (l *Line) AdjustmentTotal() money.Money {
 	return sum
 }
 
+// discount là phần khuyến mãi đã phân bổ cho dòng này, số DƯƠNG.
+func (l *Line) discount() money.Money {
+	sum := money.Zero(l.unitPrice.Currency())
+	for _, a := range l.adjustments {
+		if a.Type == AdjustmentPromotion && a.IsDiscount() {
+			sum, _ = sum.Sub(a.Amount)
+		}
+	}
+	return sum
+}
+
 // cancel đánh dấu dòng đã hủy. Không xuất khẩu: chỉ Order được gọi, để
 // trạng thái đơn và trạng thái dòng luôn nhất quán.
 func (l *Line) cancel(now time.Time) {

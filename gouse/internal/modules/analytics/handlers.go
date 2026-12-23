@@ -71,9 +71,9 @@ func (h *RecordEventsFromBus) MaxEventVersion(eventType string) int {
 		return 2
 	}
 	if eventType == eventbus.TypeFulfillmentProgress {
-		// v2 thêm `shipping_method`; bên nhận này không dùng, nhưng
-		// ADR-0016 bắt mọi bên nhận của event khai rõ hiểu tới đâu.
-		return 2
+		// v2 thêm `shipping_method`, v3 thêm `order_line_ids`; bên nhận này
+		// không dùng, nhưng ADR-0016 bắt mọi bên nhận khai rõ hiểu tới đâu.
+		return 3
 	}
 	return eventbus.DefaultMaxEventVersion
 }

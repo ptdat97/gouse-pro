@@ -60,6 +60,7 @@ func New(cfg Config) (*Module, error) {
 		Ledger:      paymentpg.NewLedgerStore(pool),
 		Balances:    paymentpg.NewBalanceStore(pool),
 		Settlements: paymentpg.NewSettlementStore(pool),
+		Refunds:     paymentpg.NewRefundRequestStore(pool),
 		Intents:     paymentpg.NewIntentStore(pool),
 		Clock:       cfg.Clock,
 	}
@@ -172,7 +173,7 @@ func (m *Module) RecordShippingFeeInEventTx(
 	_, err = m.svc.RecordShippingFeeWith(ctx, paymentpg.LedgerForTx(tx),
 		application.RecordShippingFeeInput{
 			OrderID: id, Fee: fee,
-			IdempotencyKey: "phi-ship:" + id.String(),
+			IdempotencyKey: application.ShippingFeeKey(id),
 		})
 	if errors.Is(err, domain.ErrDuplicateEntry) {
 		return nil
@@ -210,7 +211,7 @@ func (m *Module) RecordDiscountInEventTx(
 		application.RecordDiscountInput{
 			OrderID: id, Discount: amount,
 			Allocation:     toDomainAllocations(allocation, amount.Currency()),
-			IdempotencyKey: "giam-gia:" + id.String(),
+			IdempotencyKey: application.DiscountKey(id),
 		})
 	if errors.Is(err, domain.ErrDuplicateEntry) {
 		return nil
@@ -287,6 +288,46 @@ func (m *Module) RecordPaymentInEventTx(
 		return nil
 	}
 	return translateErr(err)
+}
+
+// RecordLineCancellationInEventTx ghi sổ phần hàng một nhà bán không giao, bằng
+// GIAO DỊCH của dispatcher. Xem application.RecordLineCancellationWith.
+func (m *Module) RecordLineCancellationInEventTx(
+	ctx context.Context, in application.LineCancellationInput,
+) error {
+	tx, err := eventbus.MustTxFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return m.svc.RecordLineCancellationWith(
+		ctx, paymentpg.LedgerForTx(tx), paymentpg.RefundRequestsForTx(tx), in)
+}
+
+// OpenRefundRequestInEventTx mở yêu cầu hoàn tiền chờ duyệt, bằng GIAO DỊCH của
+// dispatcher. Không đụng sổ cái: khoản trả thừa đã nằm ở số dư CÓ của
+// ACCOUNTS_RECEIVABLE, và chỉ thành khoản phải trả khi có người ký.
+func (m *Module) OpenRefundRequestInEventTx(
+	ctx context.Context, orderID, orderNumber, sellerID string,
+	amount int64, currency string,
+) error {
+	order, err := ids.Parse(orderID, ids.PrefixOrder)
+	if err != nil {
+		return ErrInvalidID
+	}
+	seller, err := ids.Parse(sellerID, ids.PrefixSeller)
+	if err != nil {
+		return ErrInvalidID
+	}
+	due, err := money.New(amount, money.Currency(currency))
+	if err != nil {
+		return err
+	}
+	tx, err := eventbus.MustTxFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return m.svc.OpenRefundRequestWith(
+		ctx, paymentpg.RefundRequestsForTx(tx), order, orderNumber, seller, due)
 }
 
 // ReleaseToAvailableInEventTx chuyển tiền nhà bán sang rút được, bằng GIAO

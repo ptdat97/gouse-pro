@@ -526,8 +526,8 @@ func toCustomerDetail(
 		PlacedAt:    o.PlacedAt().UTC().Format(time.RFC3339),
 		Lines:       lines,
 		Subtotal:    toAmount(o.Subtotal()),
-		ShippingFee: toAmount(o.ShippingFee()),
-		Discount:    toAmount(o.DiscountAmount()),
+		ShippingFee: toAmount(o.EffectiveShippingFee()),
+		Discount:    toAmount(o.EffectiveDiscount()),
 		Total:       toAmount(o.Total()),
 
 		// can_cancel theo TRẠNG THÁI TỔNG HỢP. Điều kiện đầy đủ còn cần

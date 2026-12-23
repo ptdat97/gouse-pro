@@ -88,6 +88,15 @@ var checkedDTOPairs = []dtoPair{
 
 	// ------------------------------------------------------- Đơn hàng
 	{
+		Schema: "OrderDetail", GoPkg: "modules/order/interfaces/http",
+		GoType: "customerDetailJSON",
+		Reason: "chi tiết đơn của khách — `return_deadline` từng ở nhầm `Shipment`, xem P3-95",
+		AllowMissing: map[string]string{
+			"shipments": "lô giao thuộc `fulfillment`, trang tự ghép từ " +
+				"`listOrderShipments` (ADR-0007)",
+		},
+	},
+	{
 		Schema: "OrderDetailLine", GoPkg: "modules/order/interfaces/http",
 		GoType: "customerLineJSON", Reason: "dòng đơn khách nhìn thấy",
 	},
@@ -108,6 +117,10 @@ var checkedDTOPairs = []dtoPair{
 		GoType: "balanceJSON", Reason: "số dư nhà bán",
 	},
 	{
+		Schema: "RefundRequest", GoPkg: "modules/payment/interfaces/http",
+		GoType: "refundRequestJSON", Reason: "yêu cầu hoàn tiền chờ duyệt",
+	},
+	{
 		Schema: "Settlement", GoPkg: "modules/payment/interfaces/http",
 		GoType: "settlementJSON",
 		Reason: "đợt đối soát — `lines` đã từng bị vứt ở tầng DTO (P3-69)",
@@ -126,4 +139,4 @@ var checkedDTOPairs = []dtoPair{
 // CI đỏ, buộc người thêm phải quyết. Nó CHỈ ĐƯỢC GIẢM.
 //
 // Nó KHÔNG phải lời hứa rằng phần còn lại đã được kiểm.
-const ungatedDTOs = 20
+const ungatedDTOs = 19

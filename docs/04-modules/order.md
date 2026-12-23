@@ -141,11 +141,13 @@ Trạng thái của `Order` được **suy ra** từ trạng thái các `Fulfill
 
 ```text
 Tất cả FO đã giao          → DELIVERED
+Một số giao, còn lại HỦY   → DELIVERED (không gói nào còn chờ — P3-96)
 Một số FO đã giao          → PARTIALLY_DELIVERED
 Tất cả FO đã xuất          → SHIPPED
 Một số FO đã xuất          → PARTIALLY_SHIPPED
 Tất cả FO bị hủy           → CANCELLED
 Một số FO bị hủy           → PARTIALLY_CANCELLED
+                             (đơn trả trước CHƯA trả tiền: giữ PENDING_PAYMENT)
 Tất cả FO hoàn tất         → COMPLETED
 ```
 
@@ -178,9 +180,13 @@ Xử lý:
     2. Chuyển mọi OrderLine → CANCELLED
     3. Phát order.cancelled
     4. inventory giải phóng hàng
-    5. payment hoàn tiền
+    5. Phát order.line_cancelled cho TỪNG nhà bán — payment đảo doanh thu
+       và mở yêu cầu hoàn tiền chờ duyệt nếu khách đã trả (P3-97)
     6. affiliate đảo ngược quy kết
 ```
+
+Tiền về SAU khi đơn đã hủy (khách đang ở trang của cổng thanh toán) vẫn được
+ghi nhận: đơn giữ `CANCELLED`, cả khoản ấy vào yêu cầu hoàn tiền.
 
 ### 6.2 Hủy từng phần
 
@@ -202,9 +208,21 @@ Xử lý:
 2. Tính lại tổng tiền còn hiệu lực
 3. Phát order.line_cancelled
 4. inventory giải phóng phần của line 2
-5. payment hoàn tiền phần của line 2 + phí ship tương ứng
+5. payment đảo doanh thu phần của line 2 + phí ship tương ứng,
+   và MỞ YÊU CẦU HOÀN TIỀN nếu khách đã trả
 6. affiliate đảo ngược hoa hồng của line 2
 ```
+
+**Đã cài 23/12/2026 (P3-96).** `Order.CancelUnfulfilledLines` hủy dòng theo
+`order_line_ids` trong `fulfillment.progress_changed` v3, cùng giao dịch với
+việc tính lại trạng thái, thu COD và phát event.
+
+- **Khoản giảm giá** đi theo dòng của nó (`EffectiveDiscount`): món còn lại
+  không gánh phần giảm của món bị hủy.
+- **Phí vận chuyển** thu theo từng nhà bán, nên gói không đi thì trả lại phần
+  của nó (`EffectiveShippingFee`).
+- **Hoàn tiền KHÔNG tự động**: quản trị viên duyệt — xem
+  [payment.md](payment.md) mục 7.5.
 
 ### 6.3 Vấn đề khó: phí vận chuyển khi hủy một phần
 
@@ -360,8 +378,8 @@ Xem [../02-domain/domain-events.md](../02-domain/domain-events.md) mục 7.
 |---|---|---|
 | `order.placed` | Đơn được tạo | inventory, fulfillment, payment, affiliate, notification, loyalty, analytics, supply-chain, promotion |
 | `order.paid` | Thanh toán xong | fulfillment, notification |
-| `order.cancelled` | Hủy toàn bộ | inventory, payment, affiliate, notification |
-| `order.line_cancelled` | Hủy một phần | inventory, payment, affiliate |
+| `order.cancelled` | Hủy toàn bộ | fulfillment, promotion, affiliate |
+| `order.line_cancelled` | Phần hàng của một nhà bán không được giao | payment |
 | `order.completed` | Hết hạn đổi trả | payment (chuyển số dư), loyalty |
 
 `order.placed` là event có nhiều bên nghe nhất trong hệ thống. Module `order` **không biết** chín bên này tồn tại — đây chính là giá trị của kiến trúc hướng sự kiện.

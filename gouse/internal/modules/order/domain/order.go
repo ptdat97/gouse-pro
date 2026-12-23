@@ -114,6 +114,15 @@ func (p PaymentMethod) IsValid() bool {
 // `PENDING_PAYMENT`, nhưng chỉ một trong hai thu tiền ở cửa nhà khách.
 func (p PaymentMethod) CollectOnDelivery() bool { return p == PaymentMethodCOD }
 
+// IsPrepaid cho biết khách trả tiền qua cổng TRƯỚC khi hàng đi.
+//
+// Rỗng KHÔNG phải trả trước: đơn ấy chưa có phương thức nào, và không cổng
+// nào đang chờ thu tiền của nó.
+func (p PaymentMethod) IsPrepaid() bool {
+	return p == PaymentMethodCard || p == PaymentMethodBankTransfer ||
+		p == PaymentMethodEWallet
+}
+
 // IsValid cho biết chuỗi này có phải một trạng thái đơn hàng hay không.
 //
 // Tập ĐÓNG, và cần nó vì bộ lọc `?status=` nhận chuỗi từ người gọi. Đẩy
@@ -559,9 +568,119 @@ func (o *Order) Subtotal() money.Money {
 // sinh ra để chặn.
 func (o *Order) Total() money.Money {
 	total := o.Subtotal()
-	total, _ = total.Add(o.shippingFee)
-	total, _ = total.Sub(o.discountAmount)
+	total, _ = total.Add(o.EffectiveShippingFee())
+	total, _ = total.Sub(o.EffectiveDiscount())
 	return total
+}
+
+// EffectiveDiscount là khoản giảm của các dòng CÒN HIỆU LỰC.
+//
+// `DiscountAmount` là con số ĐÓNG BĂNG lúc đặt hàng, gồm cả phần đã phân bổ
+// cho dòng về sau bị hủy. Trừ trọn con số ấy sau khi hủy một phần nghĩa là
+// khoản giảm của món KHÔNG giao dồn sang món còn lại: thu thiếu với COD, và
+// lệch với `returns.ComputeRefund` — nơi hoàn theo giá thực trả từng dòng.
+func (o *Order) EffectiveDiscount() money.Money {
+	left := o.discountAmount
+	for _, l := range o.lines {
+		if l.Status() != LineCancelled {
+			continue
+		}
+		left, _ = left.Sub(l.discount())
+	}
+	if left.IsNegative() {
+		return money.Zero(o.currency)
+	}
+	return left
+}
+
+// EffectiveShippingFee là phí vận chuyển của các gói CÒN ĐƯỢC GIAO.
+//
+// Phí thu theo TỪNG nhà bán với cùng một mức (`fulfillment.EstimateShippingFees`),
+// nên phần của một gói là tổng chia đều theo số nhà bán. Gói không đi thì
+// khách không trả phí của nó (docs/01-business/fulfillment.md, order.md 6.2).
+//
+// Đơn được MIỄN phí thì vẫn bằng 0 dù hủy xong không còn đạt ngưỡng: không
+// phạt khách vì lỗi của nhà bán (order.md 6.3).
+func (o *Order) EffectiveShippingFee() money.Money {
+	return o.shippingFeeFor(o.activeSellerCount())
+}
+
+// shippingFeeFor là phí vận chuyển khi chỉ `sellers` nhà bán còn giao.
+func (o *Order) shippingFeeFor(sellers int) money.Money {
+	all := map[ids.ID]bool{}
+	for _, l := range o.lines {
+		all[l.SellerID()] = true
+	}
+	if sellers == len(all) {
+		return o.shippingFee
+	}
+	fee, _ := money.New(
+		o.shippingFee.Amount()*int64(sellers)/int64(len(all)), o.currency)
+	return fee
+}
+
+// PlacedTotal là tổng tiền ĐÓNG BĂNG lúc đặt, kể cả dòng về sau bị hủy.
+//
+// Đây là số mà ý định thanh toán của đơn trả trước chờ thu, nên cũng là số
+// tiền mặt thật sự về khi khách trả.
+func (o *Order) PlacedTotal() money.Money {
+	total, _ := o.shippingFee.Sub(o.discountAmount)
+	for _, l := range o.lines {
+		total, _ = total.Add(l.LineTotal())
+	}
+	return total
+}
+
+// SellerRefund là số khách trả thừa cho phần hàng của MỘT nhà bán.
+type SellerRefund struct {
+	SellerID ids.ID
+	Amount   money.Money
+}
+
+// RefundsOwedAtPayment là khoản khách trả THỪA vì có phần hàng bị hủy TRƯỚC
+// khi tiền về.
+//
+// Chỉ gọi ngay sau `MarkPaid`: phần hàng bị hủy SAU đó đã có số phải hoàn của
+// riêng nó (`LineCancellation.RefundDue`), gọi lại là hoàn hai lần.
+//
+// Tổng luôn bằng đúng `PlacedTotal` trừ phần còn được giao. Khoản giảm chưa
+// phân bổ xuống dòng nào thì trừ vào nhà bán cuối cùng: cộng thẳng giá từng
+// dòng sẽ hoàn nhiều hơn số khách đã trả.
+func (o *Order) RefundsOwedAtPayment() []SellerRefund {
+	var sellers []ids.ID
+	goods := map[ids.ID]money.Money{}
+	for _, l := range o.lines {
+		if l.Status() != LineCancelled {
+			continue
+		}
+		id := l.SellerID()
+		if _, seen := goods[id]; !seen {
+			goods[id] = money.Zero(o.currency)
+			sellers = append(sellers, id)
+		}
+		paid, _ := l.LineTotal().Sub(l.discount())
+		goods[id], _ = goods[id].Add(paid)
+	}
+	if len(sellers) == 0 {
+		return nil
+	}
+
+	left, _ := o.PlacedTotal().Sub(o.amountOwed())
+	delivering := o.activeSellerCount() + len(sellers)
+	var out []SellerRefund
+	for i, id := range sellers {
+		amount := goods[id]
+		fee, _ := o.shippingFeeFor(delivering - i).Sub(o.shippingFeeFor(delivering - i - 1))
+		amount, _ = amount.Add(fee)
+		if i == len(sellers)-1 {
+			amount = left
+		}
+		left, _ = left.Sub(amount)
+		if amount.IsPositive() {
+			out = append(out, SellerRefund{SellerID: id, Amount: amount})
+		}
+	}
+	return out
 }
 
 // SellerIDs trả danh sách seller có hàng trong đơn, không trùng lặp.
@@ -586,7 +705,20 @@ func (o *Order) SellerIDs() []ids.ID {
 //
 // Đường của đơn TRẢ TRƯỚC: tiền về TRƯỚC khi hàng đi, nên trạng thái và
 // mốc thu tiền cùng tiến một lúc. Đường COD dùng `RecordCODPayment`.
+//
+// # Tiền về SAU khi đơn đã hủy
+//
+// Khách đang ở trang của cổng thanh toán thì đơn bị hủy — tiền vẫn về, và đó
+// là sự thật đã xảy ra. Từ chối ở đây nghĩa là giữ tiền của khách mà không
+// chỗ nào ghi lại (P3-97). Nên mốc thu tiền VẪN được ghi, đơn giữ `CANCELLED`,
+// và `RefundsOwedAtPayment` trả ra khoản phải hoàn.
 func (o *Order) MarkPaid(now time.Time) error {
+	late := o.status == StatusCancelled && o.paymentMethod.IsPrepaid() && !o.IsPaid()
+	if late {
+		o.paidAt = now
+		o.touch(now)
+		return nil
+	}
 	if o.status != StatusPendingPayment {
 		return ErrInvalidStatus
 	}
@@ -667,18 +799,37 @@ func (o *Order) Cancel(now time.Time) error {
 // Chuỗi rỗng là hợp lệ — đó là đường của quản trị viên, nơi lý do đã nằm ở
 // nhật ký thao tác.
 func (o *Order) CancelWithReason(reason string, now time.Time) error {
+	_, err := o.CancelAllLines(reason, now)
+	return err
+}
+
+// CancelAllLines hủy toàn bộ đơn và trả phần tiền của TỪNG nhà bán.
+//
+// Tách theo nhà bán vì sổ cái ghi doanh thu theo nhà bán: đảo cả đơn bằng một
+// con số là không biết trừ của ai (P3-97).
+func (o *Order) CancelAllLines(
+	reason string, now time.Time,
+) ([]LineCancellation, error) {
 	if !o.status.CanCancelWholeOrder() {
-		return ErrNotCancellable
+		return nil, ErrNotCancellable
 	}
 	o.cancellationReason = strings.TrimSpace(reason)
-	for _, l := range o.lines {
-		if l.Status() == LineActive {
-			l.cancel(now)
+
+	var out []LineCancellation
+	for _, sellerID := range o.SellerIDs() {
+		var lineIDs []ids.ID
+		for _, l := range o.ActiveLines() {
+			if l.SellerID() == sellerID {
+				lineIDs = append(lineIDs, l.ID())
+			}
+		}
+		if c, ok := o.CancelUnfulfilledLines(lineIDs, now); ok {
+			out = append(out, c)
 		}
 	}
 	o.status = StatusCancelled
 	o.touch(now)
-	return nil
+	return out, nil
 }
 
 // CancelLine hủy MỘT dòng hàng (hủy từng phần).
@@ -710,6 +861,81 @@ func (o *Order) CancelLine(lineID ids.ID, now time.Time) error {
 	}
 	o.touch(now)
 	return nil
+}
+
+// LineCancellation là phần tiền của MỘT nhà bán không giao nữa.
+type LineCancellation struct {
+	SellerID ids.ID
+	LineIDs  []ids.ID
+
+	// Gross là tiền hàng theo giá gốc; Discount là khoản giảm đi cùng nó.
+	Gross    money.Money
+	Discount money.Money
+
+	// RefundDue là số khách ĐÃ TRẢ cho phần không nhận được. Bằng 0 khi đơn
+	// chưa thu tiền: chưa thu thì không có gì để hoàn.
+	RefundDue money.Money
+
+	// ShippingFee là phí vận chuyển của gói không được giao.
+	ShippingFee money.Money
+}
+
+// CancelUnfulfilledLines hủy các dòng của một gói mà nhà bán không giao nữa.
+//
+// IDEMPOTENT: dòng không còn `ACTIVE` được bỏ qua, và không dòng nào đổi thì
+// trả false. Tiến độ được phát lại ở MỖI bước của mọi nhà bán, nên gọi lại
+// với cùng danh sách là đường đi thường ngày chứ không phải ngoại lệ.
+//
+// KHÔNG đổi trạng thái đơn: `RecalculateStatus` làm việc đó, từ tiến độ của
+// mọi gói.
+func (o *Order) CancelUnfulfilledLines(
+	lineIDs []ids.ID, now time.Time,
+) (LineCancellation, bool) {
+	if o.status == StatusCompleted {
+		return LineCancellation{}, false
+	}
+
+	owedBefore := o.amountOwed()
+	discountBefore, feeBefore := o.EffectiveDiscount(), o.EffectiveShippingFee()
+	out := LineCancellation{
+		Gross: money.Zero(o.currency), RefundDue: money.Zero(o.currency),
+	}
+	for _, id := range lineIDs {
+		l, ok := o.LineByID(id)
+		if !ok || l.Status() != LineActive {
+			continue
+		}
+		l.cancel(now)
+		out.SellerID = l.SellerID()
+		out.LineIDs = append(out.LineIDs, id)
+		out.Gross, _ = out.Gross.Add(l.LineTotal())
+	}
+	if len(out.LineIDs) == 0 {
+		return LineCancellation{}, false
+	}
+
+	out.ShippingFee, _ = feeBefore.Sub(o.EffectiveShippingFee())
+	// Dòng cuối cùng mang theo mọi khoản giảm còn lại.
+	out.Discount = discountBefore
+	if len(o.ActiveLines()) > 0 {
+		out.Discount, _ = discountBefore.Sub(o.EffectiveDiscount())
+	}
+	if o.IsPaid() {
+		out.RefundDue, _ = owedBefore.Sub(o.amountOwed())
+	}
+	o.touch(now)
+	return out, true
+}
+
+// amountOwed là số khách phải trả cho phần còn được giao, không bao giờ âm.
+func (o *Order) amountOwed() money.Money {
+	if len(o.ActiveLines()) == 0 {
+		return money.Zero(o.currency)
+	}
+	if t := o.Total(); !t.IsNegative() {
+		return t
+	}
+	return money.Zero(o.currency)
 }
 
 // Complete chốt đơn khi hết hạn đổi trả.
@@ -744,6 +970,7 @@ func (o *Order) Complete(now time.Time) error {
 //	Tất cả FO đã hủy      → CANCELLED
 //	Một số FO đã hủy      → PARTIALLY_CANCELLED
 //	Tất cả FO đã giao     → DELIVERED
+//	Phần còn lại đã giao  → DELIVERED (gói kia hủy, dòng của nó ĐÃ hủy)
 //	Một số FO đã giao     → PARTIALLY_DELIVERED
 //	Tất cả FO đã xuất     → SHIPPED
 //	Một số FO đã xuất     → PARTIALLY_SHIPPED
@@ -766,6 +993,9 @@ type FulfillmentProgress struct {
 
 	// Shipped đúng khi hàng đã rời kho — bao gồm cả trường hợp đã giao.
 	Shipped bool
+
+	// LineIDs là dòng ĐƠN HÀNG đi trong gói này. Rỗng với event cũ.
+	LineIDs []ids.ID
 }
 
 func (o *Order) RecalculateStatus(progress []FulfillmentProgress, now time.Time) bool {
@@ -805,12 +1035,30 @@ func (o *Order) RecalculateStatus(progress []FulfillmentProgress, now time.Time)
 		next = StatusCancelled
 	case delivered == total:
 		next = StatusDelivered
+	case delivered > 0 && delivered+cancelled == total &&
+		o.activeSellerCount() == delivered:
+		// Không còn gói nào đang chờ: phần khách nhận được đã tới nơi, nên
+		// hạn đổi trả bắt đầu và COD đã thu đủ.
+		//
+		// Vế thứ ba đòi dòng của gói hủy phải ĐÃ hủy. Thiếu nó thì một event
+		// cũ không mang mã dòng sẽ cho đơn thành DELIVERED khi món không
+		// giao vẫn `ACTIVE` — COD ghi thu cả món ấy, và khách xin hoàn được
+		// tiền món chưa từng nhận (P3-96).
+		next = StatusDelivered
 	case delivered > 0:
 		next = StatusPartiallyDelivered
 	case shipped == total:
 		next = StatusShipped
 	case shipped > 0:
 		next = StatusPartiallyShipped
+	case cancelled > 0 && len(o.ActiveLines()) == 0:
+		// Đơn đã hủy cả, các gói đang được hủy lần lượt: đừng kéo trạng thái
+		// lùi về "hủy một phần" trong lúc chờ gói cuối.
+		next = StatusCancelled
+	case cancelled > 0 && o.status == StatusPendingPayment && o.paymentMethod.IsPrepaid():
+		// Khách CHƯA trả tiền và vẫn còn món được giao: đơn vẫn đang chờ
+		// thanh toán. Đổi sang PARTIALLY_CANCELLED là đóng đường trả tiền,
+		// và các gói còn lại bị khóa vĩnh viễn (P3-97).
 	case cancelled > 0:
 		next = StatusPartiallyCancelled
 	}
@@ -830,6 +1078,18 @@ func (o *Order) RecalculateStatus(progress []FulfillmentProgress, now time.Time)
 	o.status = next
 	o.touch(now)
 	return true
+}
+
+// activeSellerCount đếm nhà bán còn dòng hiệu lực.
+//
+// Mỗi nhà bán có đúng MỘT đơn thực hiện (`SplitIntoFulfillmentOrders` gom
+// theo nhà bán), nên con số này so được thẳng với số gói.
+func (o *Order) activeSellerCount() int {
+	seen := map[ids.ID]bool{}
+	for _, l := range o.ActiveLines() {
+		seen[l.SellerID()] = true
+	}
+	return len(seen)
 }
 
 func (o *Order) touch(now time.Time) {

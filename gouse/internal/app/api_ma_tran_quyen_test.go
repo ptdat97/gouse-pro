@@ -47,6 +47,10 @@ var permissionMatrix = []permissionGroup{
 	{"ký đợt đối soát — tài chính", "/api/v1/admin/settlements",
 		[]string{identity.RoleAdmin, identity.RoleOpsFinance}},
 
+	// Duyệt hoàn tiền cho khách — cũng là đường tiền ra, nên cùng nhóm (P3-96).
+	{"duyệt hoàn tiền — tài chính", "/api/v1/admin/refund-requests",
+		[]string{identity.RoleAdmin, identity.RoleOpsFinance}},
+
 	{"hồ sơ nhà bán — vận hành hàng hóa", "/api/v1/admin/sellers",
 		[]string{identity.RoleAdmin, identity.RoleOpsMerchandising}},
 

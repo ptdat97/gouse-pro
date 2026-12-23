@@ -39,15 +39,20 @@ func (h *RecalculateOnFulfillmentProgress) Name() string {
 	return "order.recalculate_on_fulfillment_progress"
 }
 
-// MaxEventVersion khai bên nhận này hiểu tới phiên bản 2 của
+// MaxEventVersion khai bên nhận này hiểu tới phiên bản 3 của
 // `fulfillment.progress_changed`.
+//
+// v3 thêm `order_line_ids` cho mỗi gói. Bên nhận này CẦN nó: gói hủy mà dòng
+// hàng vẫn `ACTIVE` thì tổng tiền không giảm và đơn không bao giờ DELIVERED
+// (P3-96). Nằm ở event NÀY chứ không nghe thêm `fulfillment.cancelled`: hai
+// event tới lệch thứ tự sẽ thu COD theo tổng tiền chưa trừ món bị hủy.
 //
 // v2 thêm `shipping_method` cho payment ghi chi phí hãng vận chuyển; bên
 // nhận này không dùng trường đó, nhưng ADR-0016 bắt MỌI bên nhận của một
 // event nói rõ mình hiểu tới đâu.
 func (h *RecalculateOnFulfillmentProgress) MaxEventVersion(eventType string) int {
 	if eventType == eventbus.TypeFulfillmentProgress {
-		return 2
+		return 3
 	}
 	return eventbus.DefaultMaxEventVersion
 }
@@ -63,6 +68,8 @@ type progressPayload struct {
 		Cancelled bool `json:"cancelled"`
 		Delivered bool `json:"delivered"`
 		Shipped   bool `json:"shipped"`
+
+		OrderLineIDs []string `json:"order_line_ids"`
 	} `json:"progress"`
 }
 
@@ -89,6 +96,7 @@ func (h *RecalculateOnFulfillmentProgress) Handle(
 			Cancelled: item.Cancelled,
 			Delivered: item.Delivered,
 			Shipped:   item.Shipped,
+			LineIDs:   item.OrderLineIDs,
 		})
 	}
 

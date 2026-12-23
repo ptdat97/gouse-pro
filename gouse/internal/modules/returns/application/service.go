@@ -29,6 +29,10 @@ type OrderLine struct {
 	SellerID ids.ID
 	Quantity int
 
+	// Active: dòng còn hiệu lực. Dòng bị hủy thì chưa từng tới tay khách, và
+	// tiền của nó đi đường yêu cầu hoàn tiền riêng của payment.
+	Active bool
+
 	// LineTotal là giá NIÊM YẾT của dòng: đơn giá × số lượng.
 	LineTotal money.Money
 
@@ -372,6 +376,9 @@ func (s *Service) Request(
 		if !ok {
 			return nil, fmt.Errorf("%w: dòng %s không thuộc đơn này",
 				domain.ErrNotFound, lineID)
+		}
+		if !d.Active {
+			return nil, domain.ErrLineNotActive
 		}
 		if alreadyRequested[lineID]+qty > d.Quantity {
 			return nil, domain.ErrDuplicateLine

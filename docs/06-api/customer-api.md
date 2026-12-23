@@ -289,8 +289,7 @@ Idempotency-Key: 01J9XDEF456
       "status": "DELIVERED",
       "tracking_number": "VN123456789",
       "delivered_at": "2026-08-12T10:15:00Z",
-      "items": [ ... ],
-      "return_deadline": "2026-08-19T10:15:00Z"
+      "items": [ ... ]
     },
     {
       "fulfillment_number": "FC-2026-08-001234-B",
@@ -305,13 +304,13 @@ Idempotency-Key: 01J9XDEF456
   "shipping_fee": { "amount": 30000, "currency": "VND" },
   "total": { "amount": 628000, "currency": "VND" },
   "can_cancel": false,
-  "can_return": true
+  "can_return": false
 }
 ```
 
 **Điểm quan trọng:** khách thấy **một đơn hàng** nhưng nhiều lô giao. Đây là biểu hiện ở tầng API của việc tách `Order` và `FulfillmentOrder`.
 
-Trường `return_deadline` giúp khách biết còn bao lâu để đổi trả — quan trọng với thời trang.
+Trường `return_deadline` giúp khách biết còn bao lâu để đổi trả — quan trọng với thời trang. Nó nằm ở **đơn**, không ở từng lô: hạn tính từ lúc mọi lô đã giao xong, và vắng mặt trước đó (như ví dụ trên, đơn còn một lô đang đi).
 
 ### `POST /api/v1/orders/{id}/returns`
 

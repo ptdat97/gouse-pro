@@ -1041,6 +1041,17 @@ func RegisterRoutes(
 			mux.Handle(
 				"POST /api/v1/admin/settlements/{settlement_id}/mark-paid",
 				authedFinance)
+
+			// Duyệt hoàn tiền khi nhà bán không giao — cùng mức rủi ro, cùng
+			// chuỗi middleware với ký đợt đối soát (P3-96).
+			mux.Handle("GET /api/v1/admin/refund-requests", httpserver.Chain(
+				payMux,
+				httpserver.Auth(identityModule),
+				httpserver.RequireRole("ADMIN", "OPS_FINANCE"),
+			))
+			mux.Handle(
+				"POST /api/v1/admin/refund-requests/{refund_request_id}/approve",
+				authedFinance)
 		}
 
 		// Đơn hàng: ADMIN và OPS_SUPPORT (admin.md mục 2 — hỗ trợ khách).

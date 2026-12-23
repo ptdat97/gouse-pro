@@ -51,6 +51,17 @@ func (p *eventPublisher) PublishOrderPaid(
 	// Bên nhận cần phân biệt COD với trả trước, và cần số tiền để ghi bút
 	// toán chuyển khoản phải thu thành tiền mặt (ADR-0018 phần B). Cả hai
 	// đều KHÔNG phải gọi ngược module order — đúng lý do event tồn tại.
+	type refund struct {
+		SellerID string `json:"seller_id"`
+		Amount   int64  `json:"amount"`
+	}
+	refunds := make([]refund, 0, len(in.Refunds))
+	for _, r := range in.Refunds {
+		refunds = append(refunds, refund{
+			SellerID: r.SellerID.String(), Amount: r.Amount.Amount(),
+		})
+	}
+
 	e, err := eventbus.NewEvent(
 		eventbus.TypeOrderPaid,
 		eventbus.AggregateOrder,
@@ -63,6 +74,9 @@ func (p *eventPublisher) PublishOrderPaid(
 			Amount        int64  `json:"amount"`
 			Currency      string `json:"currency"`
 			PaidAt        string `json:"paid_at"`
+
+			// Refunds có từ PHIÊN BẢN 2: khoản trả thừa theo từng nhà bán.
+			Refunds []refund `json:"refunds,omitempty"`
 		}{
 			OrderID:       in.OrderID.String(),
 			OrderNumber:   in.OrderNumber,
@@ -71,12 +85,15 @@ func (p *eventPublisher) PublishOrderPaid(
 			Amount:        in.Total.Amount(),
 			Currency:      in.Currency,
 			PaidAt:        in.PaidAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+			Refunds:       refunds,
 		})
 	if err != nil {
 		return err
 	}
 
-	e = e.WithTrace(in.OrderID.String(), "")
+	// v2: bên ghi sổ BẮT BUỘC đọc `refunds` — bỏ qua là giữ tiền thừa của khách
+	// mà không ai biết (ADR-0016).
+	e = e.WithVersion(2).WithTrace(in.OrderID.String(), "")
 
 	return p.outbox.PublishTx(ctx, tx, e)
 }
@@ -129,4 +146,55 @@ func (p *eventPublisher) PublishOrderCancelled(
 
 	e = e.WithTrace(in.OrderID.String(), "")
 	return p.outbox.PublishTx(ctx, tx, e)
+}
+
+// PublishLinesCancelled ghi `order.line_cancelled` vào outbox.
+//
+// Payload mang SẴN mọi con số: tiền hàng, khoản giảm và số phải hoàn đều tính
+// từ dữ liệu đóng băng của đơn. Payment tính lại là có hai nơi cùng nói về
+// một khoản tiền.
+func (p *eventPublisher) PublishLinesCancelled(
+	ctx context.Context, in application.LinesCancelled,
+) error {
+	tx, ok := orderpg.TxFrom(ctx)
+	if !ok {
+		return errors.New(
+			"order: phát order.line_cancelled ngoài giao dịch của kho lưu trữ — " +
+				"event và dòng hàng phải cùng thành công hoặc cùng thất bại")
+	}
+
+	lineIDs := make([]string, 0, len(in.LineIDs))
+	for _, id := range in.LineIDs {
+		lineIDs = append(lineIDs, id.String())
+	}
+
+	e, err := eventbus.NewEvent(
+		eventbus.TypeOrderLineCancelled,
+		eventbus.AggregateOrder,
+		in.OrderID,
+		struct {
+			OrderID      string   `json:"order_id"`
+			OrderNumber  string   `json:"order_number"`
+			SellerID     string   `json:"seller_id"`
+			OrderLineIDs []string `json:"order_line_ids"`
+			Gross        int64    `json:"gross_amount"`
+			Discount     int64    `json:"discount_amount"`
+			ShippingFee  int64    `json:"shipping_amount"`
+			RefundDue    int64    `json:"refund_amount"`
+			Currency     string   `json:"currency"`
+		}{
+			OrderID:      in.OrderID.String(),
+			OrderNumber:  in.OrderNumber,
+			SellerID:     in.SellerID.String(),
+			OrderLineIDs: lineIDs,
+			Gross:        in.Gross.Amount(),
+			Discount:     in.Discount.Amount(),
+			ShippingFee:  in.ShippingFee.Amount(),
+			RefundDue:    in.RefundDue.Amount(),
+			Currency:     string(in.Gross.Currency()),
+		})
+	if err != nil {
+		return err
+	}
+	return p.outbox.PublishTx(ctx, tx, e.WithTrace(in.OrderID.String(), ""))
 }

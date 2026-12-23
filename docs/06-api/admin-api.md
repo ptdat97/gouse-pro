@@ -298,7 +298,20 @@ Chỉ vai trò `ADMIN` truy cập được. Audit log **không thể sửa hoặ
 
 ---
 
-## 8. Tài liệu liên quan
+## 8. Hoàn tiền khi nhà bán không giao
+
+```http
+GET  /api/v1/admin/refund-requests?status=PENDING
+POST /api/v1/admin/refund-requests/{refund_request_id}/approve
+```
+
+Vai trò `ADMIN` hoặc `OPS_FINANCE`. Duyệt cần `reason` tối thiểu 20 ký tự và
+`Idempotency-Key`; yêu cầu đã duyệt trả `409`. Xem
+[payment.md](../04-modules/payment.md) mục 7.5.
+
+---
+
+## 9. Tài liệu liên quan
 
 - [api-domains.md](api-domains.md) — phân quyền
 - [../08-frontend/admin.md](../08-frontend/admin.md)

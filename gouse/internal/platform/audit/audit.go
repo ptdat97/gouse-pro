@@ -73,6 +73,11 @@ const (
 	// Thêm 01/10/2026 cùng P3-89. Enum ở `api/paths/admin.yaml#/audit_log`
 	// phải khớp — xem ghi chú đầu khối.
 	ResourceSettlement = "SETTLEMENT"
+
+	// ResourceRefund: yêu cầu hoàn tiền cho khách khi nhà bán không giao.
+	//
+	// Tách riêng để trả lời được "ai đã duyệt hoàn tiền trong tháng này".
+	ResourceRefund = "REFUND"
 )
 
 // minReasonLen là độ dài tối thiểu của lý do cho thao tác nhạy cảm.

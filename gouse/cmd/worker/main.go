@@ -555,6 +555,7 @@ func run() error {
 	bus.Subscribe(payment.NewRevenueHandler(
 		paymentModule, payment.NewSellerKind(sellerModule), log))
 	bus.Subscribe(payment.NewSellerReleaseHandler(paymentModule, log))
+	bus.Subscribe(payment.NewLineCancellationHandler(paymentModule))
 
 	// Ghi LƯỢT DÙNG mã giảm giá, và trả lại lượt khi đơn bị hủy.
 	//
@@ -1292,12 +1293,12 @@ func reconcilePayments(
 
 		drift, err := pay.ReconcileCaptured(ctx,
 			time.Now().Add(-reconcilePaymentsWindow), reconcilePaymentsBatch,
-			func(ctx context.Context, orderID string) (string, error) {
+			func(ctx context.Context, orderID string) (string, bool, error) {
 				v, err := ord.GetOrder(ctx, orderID)
 				if err != nil {
-					return "", err
+					return "", false, err
 				}
-				return v.Status, nil
+				return v.Status, v.Paid, nil
 			})
 		if err != nil {
 			return fmt.Errorf("đối soát tiền đã thu: %w", err)

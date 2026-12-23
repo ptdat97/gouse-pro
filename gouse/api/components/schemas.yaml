@@ -655,9 +655,8 @@ OrderDetail:
     đã phụ thuộc order, gọi ngược tạo phụ thuộc vòng (ADR-0007).
 
     Việc ghép hai nguồn là của **trang**, không phải của **endpoint**. Trang
-    chi tiết đơn gọi endpoint này để lấy dòng hàng và tiền, rồi gọi endpoint
-    lô giao để lấy tiến độ giao. Endpoint lô giao cho khách **chưa tồn tại**
-    — xem backlog P1.8.
+    chi tiết đơn gọi endpoint này để lấy dòng hàng và tiền, rồi gọi
+    `listOrderShipments` để lấy tiến độ giao.
   required: [id, order_number, status, total, placed_at]
   properties:
     id:
@@ -716,6 +715,16 @@ OrderDetail:
 
         Luôn `false` với đơn chưa giao xong: khi đó câu hỏi đúng là "bao
         giờ tới", không phải "còn trả được không".
+    return_deadline:
+      allOf:
+        - $ref: './common.yaml#/schemas/Timestamp'
+      description: |
+        Hạn đổi trả. Quan trọng với thời trang — khách cần biết còn bao lâu.
+
+        Thuộc về **cả đơn**, không thuộc từng lô: tính từ lúc **mọi** lô đã
+        giao xong, cùng mốc mà `requestReturn` dùng để từ chối yêu cầu quá
+        hạn. **Vắng mặt** khi đơn chưa giao xong. Vẫn còn sau khi hết hạn,
+        lúc đó `can_return` là `false`.
     payment_method:
       $ref: '#/PaymentMethod'
 
@@ -782,11 +791,6 @@ Shipment:
       format: date
     delivered_at:
       $ref: './common.yaml#/schemas/Timestamp'
-    return_deadline:
-      allOf:
-        - $ref: './common.yaml#/schemas/Timestamp'
-      description: |
-        Hạn đổi trả. Quan trọng với thời trang — khách cần biết còn bao lâu.
     items:
       type: array
       items:
@@ -1163,6 +1167,38 @@ SellerBalance:
     # Không đường nào từng điền nó, tức nó thuộc đúng dạng lỗi ở backlog
     # mục 8. Và như `buy_box_offer`, câu hỏi đầu tiên không phải "ai điền"
     # mà "giá trị đúng của nó là gì" — ở đây là: không có.
+
+RefundRequest:
+  type: object
+  description: |
+    Tiền khách đã trả cho phần hàng của một nhà bán không được giao — nhà bán
+    hủy gói, hoặc cả đơn bị hủy — chờ quản trị viên duyệt hoàn. Mỗi nhà bán có tối đa một yêu cầu trong một đơn.
+  required: [id, order_id, order_number, seller_id, amount, status, created_at]
+  properties:
+    id:
+      $ref: './common.yaml#/schemas/Id'
+    order_id:
+      $ref: './common.yaml#/schemas/Id'
+    order_number:
+      type: string
+    seller_id:
+      $ref: './common.yaml#/schemas/Id'
+    amount:
+      allOf:
+        - $ref: './common.yaml#/schemas/Money'
+      description: |
+        Theo giá khách **thực trả**, đã trừ khoản giảm phân bổ cho phần này.
+        Gồm cả phí vận chuyển của gói không được giao.
+    status:
+      type: string
+      enum: [PENDING, APPROVED]
+    created_at:
+      $ref: './common.yaml#/schemas/Timestamp'
+    approved_at:
+      $ref: './common.yaml#/schemas/Timestamp'
+    approved_by:
+      type: string
+      description: Người duyệt. Vắng mặt khi chưa duyệt.
 
 Settlement:
   type: object
